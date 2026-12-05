@@ -1,0 +1,48 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  WEB[Next.js PWA] -->|/api proxy| API[FastAPI]
+  API --> CORE[core: registry, detect, storage, pipeline]
+  API -->|enqueue| REDIS[(Redis)]
+  REDIS --> WORKER[Celery worker]
+  WORKER --> CORE
+  CORE --> PLUGINS[plugins/*]
+  PLUGINS --> ENGINES[engines via adapters]
+  WORKER -->|progress pub/sub| REDIS -->|SSE| API
+  API & WORKER --> DB[(SQLite / PostgreSQL)]
+  CORE --> FS[(Local storage, TTL)]
+```
+
+## Rules
+
+- `core/` knows nothing about FastAPI or Celery, so the API, the worker and the future CLI share it.
+- Plugins never import each other. Engines are reached only through adapters inside the plugin.
+- Config comes from `KONVERT_*` environment variables (`core/config.py`); nothing else reads the environment.
+- Logs carry ids, operation names and status only, never file names or contents.
+
+## Adding an operation
+
+Create `plugins/<group>/<name>.py`:
+
+```python
+class Params(BaseModel): ...
+
+@register_operation
+class MyOp:
+    id = "pdf.compress"; title = "Compress PDF"; group = "pdf"
+    input_types = ["application/pdf"]; output_types = ["application/pdf"]
+    params_schema = Params
+    def run(self, inputs, params, ctx): ...
+    def validate_output(self, inputs, outputs): ...
+```
+
+The registry finds it on startup, `GET /api/operations` publishes its JSON Schema, and the web form is generated from that schema. Folders starting with `_` are loaded only when `KONVERT_ENABLE_DEBUG_PLUGINS=true`.
+
+## Job flow
+
+1. `POST /api/uploads` → `PUT .../chunks/{n}` (any order, resumable) → `POST .../complete` (assembles, detects format).
+2. `POST /api/jobs` validates operation, parameters, ownership and input type, stores the row, enqueues the task.
+3. The worker updates the row and publishes progress on Redis; `GET /api/jobs/{id}/events` relays it as SSE (snapshot first, then updates).
+4. `GET /api/jobs/{id}/download`, `DELETE /api/jobs/{id}` (cancels and removes files at once).
+5. Celery beat runs `cleanup_expired` every minute (TTL default 1 hour).

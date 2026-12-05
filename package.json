@@ -1,0 +1,9 @@
+{
+  "name": "konvert",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "web:dev": "pnpm --filter web dev",
+    "web:build": "pnpm --filter web build"
+  }
+}

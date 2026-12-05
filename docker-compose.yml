@@ -1,0 +1,99 @@
+# Networks: `backend` has no route to the internet (internal), so engines in the worker cannot
+# phone home. Only `web` is published. `api` also joins `edge` so the web container can reach it.
+x-python-env: &python-env
+  KONVERT_DATA_DIR: /data
+  KONVERT_DATABASE_URL: sqlite:////data/konvert.db
+  KONVERT_REDIS_URL: redis://redis:6379/0
+  KONVERT_TTL_SECONDS: ${KONVERT_TTL_SECONDS:-3600}
+  KONVERT_CLEANUP_INTERVAL_SECONDS: ${KONVERT_CLEANUP_INTERVAL_SECONDS:-60}
+  KONVERT_MAX_UPLOAD_BYTES: ${KONVERT_MAX_UPLOAD_BYTES:-1073741824}
+  KONVERT_CHUNK_SIZE: ${KONVERT_CHUNK_SIZE:-5242880}
+  KONVERT_JOB_TIME_LIMIT: ${KONVERT_JOB_TIME_LIMIT:-600}
+  KONVERT_RATE_LIMIT_PER_MINUTE: ${KONVERT_RATE_LIMIT_PER_MINUTE:-600}
+  KONVERT_CORS_ORIGINS: ${KONVERT_CORS_ORIGINS:-}
+  KONVERT_ENABLE_DEBUG_PLUGINS: ${KONVERT_ENABLE_DEBUG_PLUGINS:-true}
+  KONVERT_COOKIE_SECURE: ${KONVERT_COOKIE_SECURE:-false}
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp"]
+  pids_limit: 256
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: docker/python.Dockerfile, target: api }
+    environment: *python-env
+    volumes: [data:/data]
+    networks: [backend, edge]
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    <<: *hardening
+    restart: unless-stopped
+
+  worker:
+    build: { context: ., dockerfile: docker/python.Dockerfile, target: worker }
+    environment: *python-env
+    volumes: [data:/data]
+    networks: [backend]
+    depends_on:
+      api: { condition: service_healthy }
+    mem_limit: 2g
+    cpus: 2
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A worker.celery_app inspect ping -d celery@$$HOSTNAME -t 5"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    <<: *hardening
+    restart: unless-stopped
+
+  beat:
+    build: { context: ., dockerfile: docker/python.Dockerfile, target: worker }
+    command: ["celery", "-A", "worker.celery_app", "beat", "-l", "info", "-s", "/tmp/celerybeat-schedule"]
+    environment: *python-env
+    volumes: [data:/data]
+    networks: [backend]
+    depends_on:
+      api: { condition: service_healthy }
+    <<: *hardening
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args: { API_INTERNAL_URL: "http://api:8000" }
+    ports: ["${KONVERT_PORT:-3000}:3000"]
+    networks: [edge]
+    depends_on:
+      api: { condition: service_healthy }
+    <<: *hardening
+    tmpfs: ["/tmp", "/repo/apps/web/.next/cache"]
+    restart: unless-stopped
+
+networks:
+  backend: { internal: true }
+  edge: {}
+
+volumes:
+  data: {}

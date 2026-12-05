@@ -1,0 +1,40 @@
+"""Runtime configuration, read from environment variables prefixed with KONVERT_."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """All tunables live here. Nothing else reads os.environ directly."""
+
+    model_config = SettingsConfigDict(env_prefix="KONVERT_", env_file=".env", extra="ignore")
+
+    data_dir: Path = Path("./data")
+    database_url: str = "sqlite:///./data/konvert.db"
+    redis_url: str = "redis://localhost:6379/0"
+
+    ttl_seconds: int = Field(3600, ge=1)
+    cleanup_interval_seconds: int = Field(60, ge=1)
+    max_upload_bytes: int = Field(1024**3, ge=1)
+    chunk_size: int = Field(5 * 1024 * 1024, ge=1024)
+    job_time_limit: int = Field(600, ge=1)
+    max_files_per_job: int = Field(50, ge=1)
+
+    rate_limit_per_minute: int = Field(600, ge=1)
+    cors_origins: str = ""
+    cookie_secure: bool = False
+    enable_debug_plugins: bool = False
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
