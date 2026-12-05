@@ -19,7 +19,15 @@ from sqlalchemy.orm import Session
 from apps.api.routes.files import load_owned_file
 from apps.api.security import get_owner
 from core.config import get_settings
-from core.db import ACTIVE_STATES, TERMINAL_STATES, Job, expiry_from_now, session_scope, utcnow
+from core.db import (
+    ACTIVE_STATES,
+    TERMINAL_STATES,
+    Job,
+    expiry_from_now,
+    scrub_secrets,
+    session_scope,
+    utcnow,
+)
 from core.errors import ConflictError, KonvertError, NotFoundError, ValidationFailed
 from core.events import channel
 from core.pipeline import parse_params
@@ -58,6 +66,10 @@ def create_job(
         raise NotFoundError("Unknown operation.")
     if len(body.file_ids) > settings.max_files_per_job:
         raise ValidationFailed(f"Too many files (max {settings.max_files_per_job}).")
+    n = len(body.file_ids)
+    if n < op.min_inputs or (op.max_inputs is not None and n > op.max_inputs):
+        need = f"{op.min_inputs}" if op.min_inputs == op.max_inputs else f"{op.min_inputs}+"
+        raise ValidationFailed(f"This operation needs {need} file(s).")
     parse_params(op, body.params)  # fail fast, before queueing
     for fid in body.file_ids:
         info = load_owned_file(storage, fid, owner)
@@ -89,6 +101,7 @@ def create_job(
             j = db.get(Job, job_id)
             if j:
                 j.status, j.error = "failed", "The processing queue is unavailable."
+        scrub_secrets(job_id, op.secret_params)
         raise ServiceUnavailable("The processing queue is unavailable. Try again shortly.") from exc
     with session_scope() as db:
         j = db.get(Job, job_id)
@@ -207,9 +220,16 @@ def delete_job(
     """Cancel if running, and delete all files for this job right away."""
     with session_scope() as db:
         job = _get_owned(db, job_id, owner)
-        was_active, task_id = job.status in ACTIVE_STATES, job.task_id
+        was_active, task_id, operation_id = (
+            job.status in ACTIVE_STATES,
+            job.task_id,
+            job.operation_id,
+        )
         job.status, job.outputs, job.updated_at = "cancelled", [], utcnow()
     if was_active and task_id:
         celery_app.control.revoke(task_id, terminate=True)
     storage.delete("jobs", job_id)
+    op = get_registry().get(operation_id)
+    if op is not None:
+        scrub_secrets(job_id, op.secret_params)
     return Response(status_code=204)

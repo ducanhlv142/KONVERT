@@ -38,4 +38,4 @@ def run_operation(
     missing = [p for p in outputs if not p.is_file()]
     if not outputs or missing:
         raise OperationFailed("The operation did not produce any output.")
-    return outputs, op.validate_output(inputs, outputs)
+    return outputs, op.validate_output(inputs, outputs, params)

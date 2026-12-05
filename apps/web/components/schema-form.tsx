@@ -61,11 +61,20 @@ function Field({
   }
   return (
     <label className="grid gap-1 text-sm">
-      <span className="text-neutral-600 dark:text-neutral-400">{label}</span>
+      <span className="text-neutral-600 dark:text-neutral-400" title={prop.description}>
+        {label}
+      </span>
       {prop.enum ? (
-        <select className={input} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
+        <select
+          className={input}
+          value={String(value ?? "")}
+          // Pydantic Literal[90, 180] gives numeric enums: keep the number type.
+          onChange={(e) => onChange(typeof prop.enum![0] === "number" ? Number(e.target.value) : e.target.value)}
+        >
           {prop.enum.map((o) => (
-            <option key={o}>{o}</option>
+            <option key={String(o)} value={String(o)}>
+              {String(o)}
+            </option>
           ))}
         </select>
       ) : prop.type === "integer" || prop.type === "number" ? (
@@ -78,7 +87,13 @@ function Field({
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
         />
       ) : (
-        <input className={input} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
+        <input
+          className={input}
+          type={prop.format === "password" ? "password" : "text"}
+          autoComplete={prop.format === "password" ? "new-password" : "off"}
+          value={String(value ?? "")}
+          onChange={(e) => onChange(e.target.value)}
+        />
       )}
     </label>
   );

@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     chunk_size: int = Field(5 * 1024 * 1024, ge=1024)
     job_time_limit: int = Field(600, ge=1)
     max_files_per_job: int = Field(50, ge=1)
+    max_pages: int = Field(2000, ge=1)
+    max_output_files: int = Field(500, ge=1)
+    max_image_pixels: int = Field(100_000_000, ge=1)
+
+    # Engines (all replaceable behind adapters in core/adapters/)
+    engine_timeout: int = Field(300, ge=1)
+    # Unicode TTF used for watermarks and page numbers. Empty = search common locations.
+    font_path: str = ""
 
     rate_limit_per_minute: int = Field(600, ge=1)
     cors_origins: str = ""

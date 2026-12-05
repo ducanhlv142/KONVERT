@@ -11,7 +11,7 @@ from typing import ClassVar
 from pydantic import BaseModel, Field
 
 from core.errors import OperationFailed
-from core.registry import FidelityReport, JobContext, register_operation
+from core.registry import BaseOperation, FidelityReport, JobContext, register_operation
 
 
 class EchoParams(BaseModel):
@@ -21,10 +21,11 @@ class EchoParams(BaseModel):
 
 
 @register_operation
-class Echo:
+class Echo(BaseOperation):
     id: ClassVar[str] = "_debug.echo"
     title: ClassVar[str] = "Echo (debug)"
     group: ClassVar[str] = "debug"
+    max_inputs: ClassVar[int | None] = None
     input_types: ClassVar[list[str]] = ["*/*"]
     output_types: ClassVar[list[str]] = ["*/*"]
     params_schema: ClassVar[type[BaseModel]] = EchoParams
@@ -43,6 +44,8 @@ class Echo:
             outputs.append(dst)
         return outputs
 
-    def validate_output(self, inputs: list[Path], outputs: list[Path]) -> FidelityReport:
+    def validate_output(
+        self, inputs: list[Path], outputs: list[Path], params: BaseModel
+    ) -> FidelityReport:
         same = all(a.read_bytes() == b.read_bytes() for a, b in zip(inputs, outputs, strict=True))
         return FidelityReport(ok=same, warnings=[] if same else ["Output differs from input."])

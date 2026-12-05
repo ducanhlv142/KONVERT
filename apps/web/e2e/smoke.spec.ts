@@ -1,21 +1,78 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
-test("upload -> echo job -> download", async ({ page }) => {
+const fixture = path.join(__dirname, "fixtures", "sample-vi.pdf"); // 3 pages: "Trang n: <Vietnamese line>"
+
+async function download(page: Page): Promise<Buffer> {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download").click()]);
+  const chunks: Buffer[] = [];
+  for await (const c of await dl.createReadStream()) chunks.push(c as Buffer);
+  return Buffer.concat(chunks);
+}
+
+const run = (page: Page) => page.getByRole("button", { name: /^(Run|Chạy)$/ }).click();
+const done = (page: Page) => expect(page.getByTestId("job-status")).toContainText(/Done|Hoàn tất/, { timeout: 30_000 });
+
+test("debug echo: upload -> job -> download byte-exact", async ({ page }) => {
   await page.goto("/");
   const content = "Xin chào, Việt Nam! ".repeat(1000);
-  await page.getByTestId("file-input").setInputFiles({
-    name: "viet.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from(content),
-  });
+  await page.getByTestId("file-input").setInputFiles({ name: "viet.txt", mimeType: "text/plain", buffer: Buffer.from(content) });
   await expect(page.getByText("viet.txt")).toBeVisible();
-  await page.getByRole("button", { name: /^(Run|Chạy)$/ }).click();
-  await expect(page.getByTestId("job-status")).toContainText(/Done|Hoàn tất/, { timeout: 30_000 });
+  await page.getByTestId("operation-select").selectOption({ label: "Echo (debug)" });
+  await run(page);
+  await done(page);
+  expect((await download(page)).toString("utf-8")).toBe(content);
+});
 
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download").click()]);
-  expect(download.suggestedFilename()).toBe("echo_viet.txt");
-  const stream = await download.createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const c of stream) chunks.push(c as Buffer);
-  expect(Buffer.concat(chunks).toString("utf-8")).toBe(content);
+test("organize pages: reorder + delete, result has the right page count", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("file-input").setInputFiles(fixture);
+  await expect(page.getByTestId("file-row")).toContainText("3 pages");
+  await page.getByTestId("operation-select").selectOption({ label: "Reorder, rotate or delete pages" });
+
+  const grid = page.getByTestId("page-grid");
+  await expect(grid.locator("img")).toHaveCount(3);
+  await expect(grid.locator("img").first()).toHaveJSProperty("complete", true); // thumbnail really loaded
+  await expect.poll(() => grid.locator("img").first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+
+  await page.getByLabel("Move right").first().click(); // 2,1,3
+  await page.getByLabel("Delete page").nth(2).click(); // 2,1
+  await page.getByLabel("Rotate right").first().click();
+  await expect(page.getByTestId("page-summary")).toContainText("2 / 3");
+  await run(page);
+  await done(page);
+
+  const pdf = await download(page);
+  expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+  await page.getByTestId("file-input").setInputFiles({ name: "result.pdf", mimeType: "application/pdf", buffer: pdf });
+  await expect(page.getByTestId("file-row").nth(1)).toContainText("2 pages");
+});
+
+test("merge two PDFs, then the add-password form hides the password", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("file-input").setInputFiles([fixture]);
+  await expect(page.getByTestId("file-row")).toHaveCount(1);
+  await page.getByTestId("file-input").setInputFiles([fixture]);
+  await expect(page.getByTestId("file-row")).toHaveCount(2);
+  await page.getByTestId("operation-select").selectOption({ label: "Merge PDFs" });
+  await run(page);
+  await done(page);
+  const merged = await download(page);
+  await page.reload();
+  await page.getByTestId("file-input").setInputFiles({ name: "merged.pdf", mimeType: "application/pdf", buffer: merged });
+  await expect(page.getByTestId("file-row")).toContainText("6 pages");
+
+  await page.getByTestId("operation-select").selectOption({ label: "Add password" });
+  const pw = page.getByLabel("Password to open");
+  await expect(pw).toHaveAttribute("type", "password");
+  await pw.fill("bí-mật-123");
+  await run(page);
+  await done(page);
+  const locked = await download(page);
+  expect(locked.length).toBeGreaterThan(1000);
+  expect(readFileSync(fixture).length).toBeGreaterThan(0);
+  await page.reload();
+  await page.getByTestId("file-input").setInputFiles({ name: "locked.pdf", mimeType: "application/pdf", buffer: locked });
+  await expect(page.getByTestId("file-row")).toContainText("🔒");
 });

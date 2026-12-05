@@ -109,3 +109,13 @@ def reset_db_caches() -> None:
     """For tests: forget cached engine/sessionmaker after settings change."""
     get_engine.cache_clear()
     _sessionmaker.cache_clear()
+
+
+def scrub_secrets(job_id: str, keys: tuple[str, ...]) -> None:
+    """Overwrite secret parameters (passwords) once they are no longer needed."""
+    if not keys:
+        return
+    with session_scope() as db:
+        job = db.get(Job, job_id)
+        if job is not None:
+            job.params = {k: ("***" if k in keys else v) for k, v in job.params.items()}

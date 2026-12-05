@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, CAD, media, ebooks — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KolfCOde ecosystem. **Status: Phase 0 (skeleton).** The pipeline works end to end; conversion plugins arrive from Phase 1. See `docs/LIMITATIONS.md`.
+Part of the KolfCOde ecosystem. **Status: Phase 1 (PDF core).** See `docs/LIMITATIONS.md`.
 
 ## Run
 
@@ -12,7 +12,9 @@ cp .env.example .env     # optional
 docker compose up --build
 ```
 
-Open http://localhost:3000, drop a file, pick **Echo (debug)**, run, download.
+Open http://localhost:3000, drop a PDF, pick an operation, run, download.
+
+**PDF tools:** merge · split · rotate · reorder/delete pages (thumbnail grid) · extract · compress (lossless or lossy) · password · watermark · page numbers · stamp image · images ↔ PDF.
 
 ## Develop without Docker
 

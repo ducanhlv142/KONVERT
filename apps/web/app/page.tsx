@@ -1,15 +1,18 @@
 "use client";
 
-import { Download, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { FileDrop } from "@/components/file-drop";
+import { PageGrid } from "@/components/page-grid";
 import { SchemaForm, defaultsFor, type Params } from "@/components/schema-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
   TERMINAL,
+  applicableOperations,
   createJob,
+  deleteFile,
   deleteJob,
   downloadUrl,
   listOperations,
@@ -20,15 +23,19 @@ import {
   type Operation,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { initialPages, move, type PageItem } from "@/lib/pages";
 import { cn, formatBytes } from "@/lib/utils";
 
-type Pending = { name: string; progress: number; error?: string };
+type Pending = { name: string; progress: number };
+
+const ORGANIZE = "pdf.organize";
 
 export default function Home() {
   const { t, lang, setLang } = useI18n();
   const [ops, setOps] = useState<Operation[]>([]);
   const [opId, setOpId] = useState("");
   const [params, setParams] = useState<Params>({});
+  const [pages, setPages] = useState<PageItem[]>([]);
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [job, setJob] = useState<Job | null>(null);
@@ -36,19 +43,33 @@ export default function Home() {
   const unwatch = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    listOperations()
-      .then((list) => {
-        setOps(list);
-        if (list[0]) {
-          setOpId(list[0].id);
-          setParams(defaultsFor(list[0].params_schema));
-        }
-      })
-      .catch((e: Error) => setError(e.message));
+    listOperations().then(setOps).catch((e: Error) => setError(e.message));
     return () => unwatch.current?.();
   }, []);
 
-  const op = useMemo(() => ops.find((o) => o.id === opId), [ops, opId]);
+  const applicable = useMemo(() => applicableOperations(ops, files), [ops, files]);
+  const op = applicable.find((o) => o.id === opId);
+  const title = (o: Operation) => (lang === "vi" ? o.title_vi : o.title);
+
+  // Keep the selection valid as files or operations change.
+  useEffect(() => {
+    if (applicable.length > 0 && !applicable.some((o) => o.id === opId)) {
+      setOpId(applicable[0].id);
+      setParams(defaultsFor(applicable[0].params_schema));
+    }
+  }, [applicable, opId]);
+
+  // The organiser starts from the untouched document whenever its file changes.
+  const organizeFile = op?.id === ORGANIZE ? files[0] : undefined;
+  useEffect(() => {
+    if (organizeFile?.pages) setPages(initialPages(organizeFile.pages));
+  }, [organizeFile?.file_id, organizeFile?.pages]);
+
+  const groups = useMemo(() => {
+    const byGroup = new Map<string, Operation[]>();
+    for (const o of applicable) byGroup.set(o.group, [...(byGroup.get(o.group) ?? []), o]);
+    return [...byGroup.entries()];
+  }, [applicable]);
 
   const onFiles = useCallback(async (picked: File[]) => {
     setError(null);
@@ -67,12 +88,18 @@ export default function Home() {
     }
   }, []);
 
+  function removeFile(id: string) {
+    setFiles((f) => f.filter((x) => x.file_id !== id));
+    deleteFile(id).catch(() => {});
+  }
+
   async function run() {
     if (!op) return;
     setError(null);
     unwatch.current?.();
     try {
-      const created = await createJob(op.id, files.map((f) => f.file_id), params);
+      const body = op.id === ORGANIZE ? { pages } : params;
+      const created = await createJob(op.id, files.map((f) => f.file_id), body);
       setJob(created);
       unwatch.current = watchJob(created.id, setJob, () => setError(t("connLost")));
     } catch (e) {
@@ -88,9 +115,10 @@ export default function Home() {
   }
 
   const active = job !== null && !TERMINAL.includes(job.status);
+  const hasEncrypted = files.some((f) => f.encrypted);
 
   return (
-    <main className="mx-auto grid max-w-3xl gap-6 px-4 py-10">
+    <main className="mx-auto grid max-w-4xl gap-6 px-4 py-10">
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">KONVERT</h1>
@@ -113,43 +141,79 @@ export default function Home() {
               <Progress value={p.progress} />
             </div>
           ))}
-          {files.map((f) => (
-            <div key={f.file_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800">
-              <span className="font-medium">{f.name}</span>
+          {files.map((f, i) => (
+            <div
+              key={f.file_id}
+              data-testid="file-row"
+              className="flex flex-wrap items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800"
+            >
+              <span className="mr-auto font-medium break-all">{f.name}</span>
               <span className="text-neutral-500">
-                {f.extension.toUpperCase()} · {formatBytes(f.size)}
-                {f.extension_mismatch && <span className="ml-2 text-amber-600">⚠ {t("mismatch")}</span>}
+                {f.extension.toUpperCase()}
+                {f.pages ? ` · ${f.pages} ${t("pagesShort")}` : ""} · {formatBytes(f.size)}
               </span>
+              {f.extension_mismatch && <span className="text-amber-600">⚠ {t("mismatch")}</span>}
+              {f.encrypted && <span className="text-amber-600">🔒 {t("encrypted")}</span>}
+              <div className="flex">
+                <Button variant="ghost" size="sm" className="size-8 p-0" aria-label={t("moveUp")} disabled={i === 0} onClick={() => setFiles((l) => move(l, i, i - 1))}>
+                  <ArrowUp className="size-4" aria-hidden />
+                </Button>
+                <Button variant="ghost" size="sm" className="size-8 p-0" aria-label={t("moveDown")} disabled={i === files.length - 1} onClick={() => setFiles((l) => move(l, i, i + 1))}>
+                  <ArrowDown className="size-4" aria-hidden />
+                </Button>
+                <Button variant="destructive" size="sm" className="size-8 p-0" aria-label={t("removeFile")} onClick={() => removeFile(f.file_id)}>
+                  <X className="size-4" aria-hidden />
+                </Button>
+              </div>
             </div>
           ))}
+          {files.length > 1 && <p className="text-xs text-neutral-500">{t("mergeOrder")}</p>}
         </section>
       )}
 
-      {ops.length === 0 && !error && <p className="text-sm text-neutral-500">{t("noOps")}</p>}
+      {files.length > 0 && applicable.length === 0 && ops.length > 0 && (
+        <p className="text-sm text-neutral-500">{t("noApplicable")}</p>
+      )}
 
-      {op && files.length > 0 && (
+      {op && (
         <section className="grid gap-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
           <label className="grid gap-1 text-sm">
             <span className="text-neutral-600 dark:text-neutral-400">{t("operation")}</span>
             <select
+              data-testid="operation-select"
               className="h-9 rounded-md border border-neutral-300 bg-transparent px-2 dark:border-neutral-700"
               value={opId}
               onChange={(e) => {
                 setOpId(e.target.value);
-                const next = ops.find((o) => o.id === e.target.value);
+                const next = applicable.find((o) => o.id === e.target.value);
                 if (next) setParams(defaultsFor(next.params_schema));
               }}
             >
-              {ops.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.title}
-                </option>
+              {groups.map(([group, list]) => (
+                <optgroup key={group} label={group.toUpperCase()}>
+                  {list.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {title(o)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>
-          <SchemaForm schema={op.params_schema} value={params} onChange={setParams} />
+
+          {op.id === ORGANIZE && organizeFile?.pages ? (
+            organizeFile.encrypted ? (
+              <p className="text-sm text-amber-600">{t("encrypted")}</p>
+            ) : (
+              <PageGrid fileId={organizeFile.file_id} pageCount={organizeFile.pages} value={pages} onChange={setPages} />
+            )
+          ) : (
+            <SchemaForm schema={op.params_schema} value={params} onChange={setParams} />
+          )}
+
+          {hasEncrypted && op.id !== "pdf.unlock" && <p className="text-sm text-amber-600">{t("encrypted")}</p>}
           <div>
-            <Button onClick={run} disabled={active}>
+            <Button onClick={run} disabled={active || pending.length > 0}>
               {t("run")}
             </Button>
           </div>
@@ -167,6 +231,16 @@ export default function Home() {
           </div>
           <Progress value={job.progress} />
           {job.error && <p className="text-sm text-red-600">{job.error}</p>}
+          {job.fidelity && !job.fidelity.ok && (
+            <ul className="text-sm text-amber-600">
+              {job.fidelity.warnings.map((w) => (
+                <li key={w}>⚠ {w}</li>
+              ))}
+            </ul>
+          )}
+          {job.status === "succeeded" && job.outputs.length > 1 && (
+            <p className="text-sm text-neutral-500">{job.outputs.length} files (ZIP)</p>
+          )}
           <div className="flex flex-wrap gap-2">
             {job.status === "succeeded" && (
               <a data-testid="download" className={cn(buttonVariants())} href={downloadUrl(job.id)}>

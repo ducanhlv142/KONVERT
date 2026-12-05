@@ -42,14 +42,34 @@ class Operation(Protocol):
 
     id: ClassVar[str]
     title: ClassVar[str]
+    title_vi: ClassVar[str]
     group: ClassVar[str]
     input_types: ClassVar[list[str]]
     output_types: ClassVar[list[str]]
     params_schema: ClassVar[type[BaseModel]]
+    min_inputs: ClassVar[int]
+    max_inputs: ClassVar[int | None]
+    secret_params: ClassVar[tuple[str, ...]]
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]: ...
 
-    def validate_output(self, inputs: list[Path], outputs: list[Path]) -> FidelityReport: ...
+    def validate_output(
+        self, inputs: list[Path], outputs: list[Path], params: BaseModel
+    ) -> FidelityReport: ...
+
+
+class BaseOperation:
+    """Optional base with sensible defaults; subclasses set id/title/types/params and implement run."""
+
+    title_vi: ClassVar[str] = ""
+    min_inputs: ClassVar[int] = 1
+    max_inputs: ClassVar[int | None] = 1
+    secret_params: ClassVar[tuple[str, ...]] = ()
+
+    def validate_output(
+        self, inputs: list[Path], outputs: list[Path], params: BaseModel
+    ) -> FidelityReport:
+        return FidelityReport()
 
 
 class Registry:
@@ -73,7 +93,10 @@ class Registry:
             {
                 "id": op.id,
                 "title": op.title,
+                "title_vi": op.title_vi or op.title,
                 "group": op.group,
+                "min_inputs": op.min_inputs,
+                "max_inputs": op.max_inputs,
                 "input_types": op.input_types,
                 "output_types": op.output_types,
                 "params_schema": op.params_schema.model_json_schema(),

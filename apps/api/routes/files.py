@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from apps.api.routes.uploads import public_file
 from apps.api.security import get_owner
-from core.errors import NotFoundError
+from core.adapters import mupdf
+from core.errors import ConflictError, NotFoundError
 from core.storage import LocalStorage, get_storage
 
 router = APIRouter(prefix="/files", tags=["files"])
@@ -33,3 +34,34 @@ def delete_file(
     load_owned_file(storage, file_id, owner)
     storage.delete("files", file_id)
     return Response(status_code=204)
+
+
+@router.get("/{file_id}/pages/{page}/thumb")
+def page_thumbnail(
+    file_id: str,
+    page: int,
+    w: int = Query(200, ge=60, le=800),
+    owner: str = Depends(get_owner),
+    storage: LocalStorage = Depends(get_storage),
+) -> Response:
+    """PNG preview of one PDF page (1-based), cached next to the file until the TTL removes it."""
+    info = load_owned_file(storage, file_id, owner)
+    if info["extension"] != "pdf":
+        raise ConflictError("Previews are only available for PDF files.")
+    if info.get("encrypted"):
+        raise ConflictError("This PDF is password-protected.")
+    if not 1 <= page <= (info.get("pages") or 0):
+        raise NotFoundError("Page not found.")
+    fdir = storage.file_dir(file_id)
+    cache = fdir / "thumbs" / f"{page}_{w}.png"
+    if not cache.is_file():
+        png = mupdf.render_page_png(fdir / info["stored_name"], page - 1, w)
+        cache.parent.mkdir(exist_ok=True)
+        tmp = cache.with_suffix(".tmp")
+        tmp.write_bytes(png)
+        tmp.replace(cache)
+    return Response(
+        cache.read_bytes(),
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )

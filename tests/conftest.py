@@ -22,7 +22,7 @@ os.environ["KONVERT_REDIS_URL"] = os.environ.get(
     "KONVERT_TEST_REDIS_URL", f"redis://127.0.0.1:{_REDIS_PORT}/0"
 )
 os.environ["KONVERT_ENABLE_DEBUG_PLUGINS"] = "true"
-os.environ["KONVERT_CHUNK_SIZE"] = "1024"
+os.environ["KONVERT_CHUNK_SIZE"] = "65536"
 os.environ["KONVERT_RATE_LIMIT_PER_MINUTE"] = "100000"
 
 
@@ -84,3 +84,11 @@ def upload(client, data: bytes, name: str = "hello.txt") -> dict:  # type: ignor
     r = client.post(f"/api/uploads/{meta['upload_id']}/complete")
     assert r.status_code == 200, r.text
     return r.json()
+
+
+@pytest.fixture
+def small_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """1 KiB chunks so tests can exercise multi-chunk uploads with tiny payloads."""
+    from core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "chunk_size", 1024)

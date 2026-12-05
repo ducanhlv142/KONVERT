@@ -23,7 +23,7 @@ def test_health_and_operations(client) -> None:  # type: ignore[no-untyped-def]
     assert "steps" in echo["params_schema"]["properties"]
 
 
-def test_chunked_upload_roundtrip_and_resume(client) -> None:  # type: ignore[no-untyped-def]
+def test_chunked_upload_roundtrip_and_resume(client, small_chunks) -> None:  # type: ignore[no-untyped-def]
     data = bytes(range(256)) * 20  # 5120 bytes -> 5 chunks of 1024
     meta = client.post("/api/uploads", json={"filename": "../x.bin", "size": len(data)}).json()
     assert meta["total_chunks"] == 5
@@ -44,7 +44,7 @@ def test_chunked_upload_roundtrip_and_resume(client) -> None:  # type: ignore[no
     assert "owner" not in info and "stored_name" not in info
 
 
-def test_upload_validation(client) -> None:  # type: ignore[no-untyped-def]
+def test_upload_validation(client, small_chunks) -> None:  # type: ignore[no-untyped-def]
     uid = client.post("/api/uploads", json={"filename": "a", "size": 2048}).json()["upload_id"]
     assert client.put(f"/api/uploads/{uid}/chunks/0", content=b"x" * 2000).status_code == 413
     assert client.put(f"/api/uploads/{uid}/chunks/0", content=b"x" * 10).status_code == 422

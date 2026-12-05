@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from apps.api.security import get_owner
+from core.adapters import qpdf
 from core.config import get_settings
 from core.detect import detect
 from core.errors import ConflictError, NotFoundError, TooLargeError, ValidationFailed
@@ -133,6 +134,9 @@ def complete_upload(
         "confidence": detected.confidence,
         "extension_mismatch": detected.extension_mismatch,
     }
+    if detected.extension == "pdf":
+        pdf = qpdf.pdf_info(target)
+        info.update(pages=pdf.pages, encrypted=pdf.encrypted)
     storage.write_json(fdir / "meta.json", info)
     storage.delete("uploads", upload_id)
     return public_file(info)

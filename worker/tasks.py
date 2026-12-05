@@ -11,11 +11,11 @@ from celery.exceptions import SoftTimeLimitExceeded
 
 from core.cleanup import cleanup_expired
 from core.config import get_settings
-from core.db import Job, session_scope, utcnow
+from core.db import Job, scrub_secrets, session_scope, utcnow
 from core.errors import KonvertError
 from core.events import publish_job_event
 from core.pipeline import run_operation
-from core.registry import JobContext, load_plugins
+from core.registry import JobContext, get_registry, load_plugins
 from core.storage import LocalStorage
 from worker.celery_app import app
 
@@ -96,6 +96,9 @@ def run_job(job_id: str) -> None:
         log.error("job %s crashed: %s", job_id, type(exc).__name__)
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+        op = get_registry().get(op_id)
+        if op is not None:
+            scrub_secrets(job_id, op.secret_params)
 
 
 @app.task(name="worker.tasks.cleanup_expired_task")  # type: ignore[untyped-decorator]

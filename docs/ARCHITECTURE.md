@@ -28,11 +28,16 @@ Create `plugins/<group>/<name>.py`:
 ```python
 class Params(BaseModel): ...
 
+
 @register_operation
 class MyOp:
-    id = "pdf.compress"; title = "Compress PDF"; group = "pdf"
-    input_types = ["application/pdf"]; output_types = ["application/pdf"]
+    id = "pdf.compress"
+    title = "Compress PDF"
+    group = "pdf"
+    input_types = ["application/pdf"]
+    output_types = ["application/pdf"]
     params_schema = Params
+
     def run(self, inputs, params, ctx): ...
     def validate_output(self, inputs, outputs): ...
 ```

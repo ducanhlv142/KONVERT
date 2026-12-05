@@ -1,0 +1,342 @@
+"""Rendering, text, stamping and image→PDF through PyMuPDF (AGPL: see docs/LICENSES.md).
+
+Everything the rest of KONVERT needs from PyMuPDF goes through this module, so the engine can be
+replaced (e.g. pypdfium2 + pikepdf) without touching plugins.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import secrets
+import shutil
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pymupdf
+from PIL import Image, ImageOps
+
+from core.config import get_settings
+from core.errors import OperationFailed
+
+pymupdf.TOOLS.mupdf_display_errors(False)
+
+_FONT_CANDIDATES = (
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "/Library/Fonts/Arial Unicode.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+)
+PAGE_SIZES = {"a4": (595.28, 841.89), "letter": (612.0, 792.0)}
+
+
+def open_doc(path: Path) -> Any:
+    """Open a PDF for rendering/stamping; refuses damaged, encrypted and oversized files."""
+    try:
+        doc = pymupdf.open(path)
+    except Exception as exc:
+        raise OperationFailed("This file is not a valid PDF or is damaged.") from exc
+    if doc.needs_pass:
+        doc.close()
+        raise OperationFailed("This PDF is password-protected. Unlock it first.")
+    if doc.page_count > get_settings().max_pages:
+        doc.close()
+        raise OperationFailed(f"Too many pages (limit {get_settings().max_pages}).")
+    return doc
+
+
+def find_font() -> Path | None:
+    configured = get_settings().font_path
+    for candidate in (configured, *_FONT_CANDIDATES):
+        if candidate and Path(candidate).is_file():
+            return Path(candidate)
+    return None
+
+
+def require_font(text: str) -> Path | None:
+    """A Unicode font for `text`. Plain Latin-1 text can fall back to a built-in font."""
+    font = find_font()
+    if font is None and not text.isascii():
+        raise OperationFailed(
+            "No Unicode font is installed on this server, so this text cannot be drawn. "
+            "Install a font such as DejaVu Sans or set KONVERT_FONT_PATH."
+        )
+    return font
+
+
+# --- rendering ----------------------------------------------------------------------------------
+def render_page_png(path: Path, index: int, width: int) -> bytes:
+    doc = open_doc(path)
+    try:
+        if not 0 <= index < doc.page_count:
+            raise OperationFailed("Page not found.")
+        page = doc[index]
+        zoom = width / max(page.rect.width, 1)
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+        return bytes(pix.tobytes("png"))
+    finally:
+        doc.close()
+
+
+def pdf_to_images(
+    path: Path, out_dir: Path, stem: str, indexes: list[int], fmt: str, dpi: int
+) -> list[Path]:
+    doc = open_doc(path)
+    outputs: list[Path] = []
+    try:
+        for index in indexes:
+            page = doc[index]
+            pixels = page.rect.width * page.rect.height * (dpi / 72) ** 2
+            if pixels > get_settings().max_image_pixels:
+                raise OperationFailed(
+                    "A page is too large to render at this resolution. Lower the DPI."
+                )
+            pix = page.get_pixmap(dpi=dpi, alpha=False)
+            target = out_dir / f"{stem}_p{index + 1:03d}.{'jpg' if fmt == 'jpg' else 'png'}"
+            pix.save(target, jpg_quality=92) if fmt == "jpg" else pix.save(target)
+            outputs.append(target)
+    finally:
+        doc.close()
+    return outputs
+
+
+def extract_text(path: Path, max_pages: int = 5) -> str:
+    """NFC-normalised text of the first pages, whitespace collapsed (used by fidelity checks)."""
+    doc = open_doc(path)
+    try:
+        parts = [doc[i].get_text() for i in range(min(max_pages, doc.page_count))]
+    finally:
+        doc.close()
+    return " ".join(unicodedata.normalize("NFC", " ".join(parts)).split())
+
+
+def toc_level1(path: Path) -> list[tuple[str, int]]:
+    """Top-level bookmarks as (title, zero-based page)."""
+    doc = open_doc(path)
+    try:
+        return [(t, p - 1) for lvl, t, p in doc.get_toc(simple=True) if lvl == 1 and p >= 1]
+    finally:
+        doc.close()
+
+
+# --- stamping -------------------------------------------------------------------------------------
+def _parse_color(value: str) -> tuple[float, float, float]:
+    v = value.lstrip("#")
+    if len(v) != 6:
+        raise OperationFailed("Colour must look like #RRGGBB.")
+    try:
+        r, g, b = (int(v[i : i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError as exc:
+        raise OperationFailed("Colour must look like #RRGGBB.") from exc
+    return r, g, b
+
+
+@dataclass
+class TextStyle:
+    size: float = 48
+    color: str = "#888888"
+    opacity: float = 0.3
+    angle: float = 0
+
+
+def _fontname(font: Path | None) -> str:
+    """Unique per call: reusing a name would silently pick up an earlier, already-subset font
+    from the same PDF (e.g. one made by a previous page-number run) and lose glyphs."""
+    return f"kv{secrets.token_hex(4)}" if font else "helv"
+
+
+def _draw_text(
+    page: Any,
+    text: str,
+    centre: Any,
+    style: TextStyle,
+    font: Path | None,
+    visual_angle: float,
+    fontname: str,
+) -> None:
+    """Draw `text` centred on `centre` (visual page coordinates), upright for the viewer."""
+    fontfile = str(font) if font else None
+    measure = pymupdf.Font(fontfile=fontfile) if font else pymupdf.Font("helv")
+    width = measure.text_length(text, fontsize=style.size)
+    point = pymupdf.Point(centre) * page.derotation_matrix
+    origin = pymupdf.Point(point.x - width / 2, point.y + style.size * 0.3)
+    # Visual angle is counter-clockwise; the page's /Rotate turns content clockwise.
+    morph = (point, pymupdf.Matrix(visual_angle + page.rotation))
+    page.insert_text(
+        origin, text, fontsize=style.size, fontname=fontname, fontfile=fontfile,
+        color=_parse_color(style.color), fill_opacity=style.opacity, stroke_opacity=style.opacity,
+        morph=morph, overlay=True,
+    )  # fmt: skip
+
+
+def watermark_text(
+    src: Path, out: Path, text: str, style: TextStyle, indexes: list[int], tile: bool
+) -> None:
+    font = require_font(text)
+    fontname = _fontname(font)
+    doc = open_doc(src)
+    try:
+        for index in indexes:
+            page = doc[index]
+            vis = page.rect  # already the rotated (visual) rectangle
+            if tile:
+                step_x, step_y = max(style.size * len(text) * 0.8, 120), max(style.size * 3, 120)
+                y = step_y / 2
+                while y < vis.height:
+                    x = step_x / 2
+                    while x < vis.width:
+                        _draw_text(
+                            page, text, pymupdf.Point(x, y), style, font, style.angle, fontname
+                        )
+                        x += step_x
+                    y += step_y
+            else:
+                _draw_text(
+                    page,
+                    text,
+                    pymupdf.Point(vis.width / 2, vis.height / 2),
+                    style,
+                    font,
+                    style.angle,
+                    fontname,
+                )
+        _save(doc, out)
+    finally:
+        doc.close()
+
+
+def number_pages(
+    src: Path, out: Path, template: str, position: str, start: int, size: float, margin: float,
+    color: str, indexes: list[int],
+) -> None:  # fmt: skip
+    font = require_font(template)
+    fontname = _fontname(font)
+    doc = open_doc(src)
+    total = doc.page_count
+    try:
+        for counter, index in enumerate(indexes):
+            page = doc[index]
+            text = template.replace("{n}", str(start + counter)).replace("{total}", str(total))
+            vis = page.rect  # visual size, already accounts for /Rotate
+            vert, _, horiz = position.partition("-")
+            y = margin + size / 2 if vert == "top" else vis.height - margin - size / 2
+            measure = pymupdf.Font(fontfile=str(font)) if font else pymupdf.Font("helv")
+            half = measure.text_length(text, fontsize=size) / 2
+            x = {
+                "left": margin + half,
+                "center": vis.width / 2,
+                "right": vis.width - margin - half,
+            }[horiz]
+            _draw_text(
+                page, text, pymupdf.Point(x, y), TextStyle(size, color, 1.0, 0), font, 0, fontname
+            )
+        _save(doc, out)
+    finally:
+        doc.close()
+
+
+def stamp_image(
+    src: Path,
+    image: Path,
+    out: Path,
+    x_pct: float,
+    y_pct: float,
+    width_pct: float,
+    indexes: list[int],
+) -> None:
+    """Place an image (e.g. a signature) without resampling it: JPEG/PNG bytes are embedded as-is."""
+    prepared = image
+    with Image.open(image) as im:
+        ratio = im.height / im.width
+        if im.format not in ("JPEG", "PNG"):
+            prepared = out.parent / ".work" / "stamp.png"
+            prepared.parent.mkdir(parents=True, exist_ok=True)
+            im.convert("RGBA").save(prepared)
+    doc = open_doc(src)
+    try:
+        for index in indexes:
+            page = doc[index]
+            vis = page.rect  # visual size, already accounts for /Rotate
+            w = vis.width * width_pct / 100
+            h = w * ratio
+            cx, cy = vis.width * x_pct / 100, vis.height * y_pct / 100
+            rect = (
+                pymupdf.Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                * page.derotation_matrix
+            ).normalize()
+            page.insert_image(rect, filename=str(prepared), rotate=page.rotation, overlay=True)
+        _save(doc, out)
+    finally:
+        doc.close()
+
+
+def _save(doc: Any, out: Path) -> None:
+    with contextlib.suppress(Exception):  # optional optimisation
+        doc.subset_fonts()  # keeps the embedded Unicode font small
+    doc.save(out, garbage=3, deflate=True)
+
+
+# --- compression ---------------------------------------------------------------------------------
+LOSSY_PRESETS = {
+    "low": (200, 85),
+    "medium": (150, 70),
+    "high": (100, 50),
+}  # (target dpi, JPEG quality)
+
+
+def compress_images(src: Path, out: Path, level: str) -> None:
+    """Downsample and re-encode raster images only. Text, fonts and vector art are not touched,
+    so searchable Vietnamese text survives (Ghostscript's pdfwrite did not preserve it)."""
+    dpi, quality = LOSSY_PRESETS[level]
+    doc = open_doc(src)
+    try:
+        doc.rewrite_images(dpi_threshold=int(dpi * 1.25), dpi_target=dpi, quality=quality)
+        doc.save(out, garbage=4, deflate=True, use_objstms=1)
+    finally:
+        doc.close()
+
+
+# --- images → PDF -------------------------------------------------------------------------------
+def images_to_pdf(
+    images: list[Path], out: Path, page_size: str, margin_mm: float, work_dir: Path
+) -> None:
+    work_dir.mkdir(parents=True, exist_ok=True)
+    doc = pymupdf.open()
+    margin = margin_mm * 72 / 25.4
+    max_px = get_settings().max_image_pixels
+    for n, path in enumerate(images):
+        try:
+            with Image.open(path) as im:
+                if im.width * im.height > max_px:
+                    raise OperationFailed("An image is too large to convert.")
+                fmt, dpi = im.format, im.info.get("dpi", (72, 72))[0] or 72
+                needs_rewrite = fmt not in ("JPEG", "PNG") or (im.getexif().get(274, 1) != 1)
+                if needs_rewrite:
+                    fixed = ImageOps.exif_transpose(im)
+                    path = work_dir / f"img{n}.png"
+                    fixed.convert("RGBA" if "A" in fixed.getbands() else "RGB").save(path)
+                    w, h = fixed.size
+                else:
+                    w, h = im.size
+        except OperationFailed:
+            raise
+        except Exception as exc:
+            raise OperationFailed("One of the files is not a readable image.") from exc
+        if page_size == "fit":
+            scale = 72 / min(max(float(dpi), 36), 1200)
+            pw, ph = w * scale + 2 * margin, h * scale + 2 * margin
+        else:
+            pw, ph = PAGE_SIZES[page_size]
+            if w > h:
+                pw, ph = ph, pw
+        page = doc.new_page(width=pw, height=ph)
+        page.insert_image(
+            pymupdf.Rect(margin, margin, pw - margin, ph - margin),
+            filename=str(path),
+            keep_proportion=True,
+        )
+    _save(doc, out)
+    doc.close()
+    shutil.rmtree(work_dir, ignore_errors=True)

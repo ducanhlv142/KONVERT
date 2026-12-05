@@ -12,6 +12,10 @@ dependencies = [
   "alembic>=1.13",
   "celery[redis]>=5.4",
   "redis>=5.0",
+  "pikepdf>=10.18.4",
+  "pymupdf>=1.26,<2",
+  "pillow>=13.0.0",
+  "fonttools>=4.69.1",
 ]
 
 [dependency-groups]
@@ -51,5 +55,9 @@ plugins = ["pydantic.mypy"]
 exclude = ["apps/api/alembic/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "kombu.*"]
+module = ["celery.*", "kombu.*", "pymupdf.*", "fitz.*", "fontTools.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["core.adapters.mupdf"]
+disallow_untyped_calls = false
