@@ -25,4 +25,14 @@ describe("SchemaForm", () => {
     expect(onChange).toHaveBeenLastCalledWith({ steps: 5, fail: true, mode: "fast" });
     expect(screen.getByLabelText("Mode")).toHaveValue("fast");
   });
+
+  it("uses a colour picker for format: color", () => {
+    const onChange = vi.fn();
+    const colors = { properties: { background: { type: "string" as const, title: "Fill colour", format: "color", default: "#ffffff" } } };
+    render(<SchemaForm schema={colors} value={defaultsFor(colors)} onChange={onChange} />);
+    const input = screen.getByLabelText("Fill colour");
+    expect(input).toHaveAttribute("type", "color");
+    fireEvent.change(input, { target: { value: "#00ff00" } });
+    expect(onChange).toHaveBeenLastCalledWith({ background: "#00ff00" });
+  });
 });

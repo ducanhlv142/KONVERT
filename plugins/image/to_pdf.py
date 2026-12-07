@@ -30,6 +30,8 @@ class ImagesToPdf(BaseOperation):
         "image/gif",
         "image/bmp",
         "image/tiff",
+        "image/heic",
+        "image/avif",
     ]
     output_types: ClassVar[list[str]] = ["application/pdf"]
     params_schema: ClassVar[type[BaseModel]] = ImagesToPdfParams
@@ -44,7 +46,18 @@ class ImagesToPdf(BaseOperation):
     def validate_output(
         self, inputs: list[Path], outputs: list[Path], params: BaseModel
     ) -> FidelityReport:
-        ok = page_count(outputs[0]) == len(inputs)
+        expected = sum(_frames(p) for p in inputs)
+        ok = page_count(outputs[0]) == expected
         return FidelityReport(
             ok=ok, warnings=[] if ok else ["Page count does not match the images."]
         )
+
+
+def _frames(path: Path) -> int:
+    from PIL import Image
+
+    try:
+        with Image.open(path) as im:
+            return max(1, int(getattr(im, "n_frames", 1)))
+    except Exception:
+        return 1

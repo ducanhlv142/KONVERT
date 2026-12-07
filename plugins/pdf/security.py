@@ -37,6 +37,7 @@ class Protect(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = [PDF]
     params_schema: ClassVar[type[BaseModel]] = ProtectParams
+    per_file: ClassVar[bool] = True
     secret_params: ClassVar[tuple[str, ...]] = ("user_password", "owner_password")
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
@@ -72,6 +73,7 @@ class Unlock(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = [PDF]
     params_schema: ClassVar[type[BaseModel]] = UnlockParams
+    per_file: ClassVar[bool] = True
     secret_params: ClassVar[tuple[str, ...]] = ("password",)
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:

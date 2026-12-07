@@ -30,6 +30,7 @@ class Compress(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = [PDF]
     params_schema: ClassVar[type[BaseModel]] = CompressParams
+    per_file: ClassVar[bool] = True
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
         p = CompressParams.model_validate(params)

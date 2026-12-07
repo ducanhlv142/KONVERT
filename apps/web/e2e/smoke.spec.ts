@@ -76,3 +76,27 @@ test("merge two PDFs, then the add-password form hides the password", async ({ p
   await page.getByTestId("file-input").setInputFiles({ name: "locked.pdf", mimeType: "application/pdf", buffer: locked });
   await expect(page.getByTestId("file-row")).toContainText("🔒");
 });
+
+// 1x1 PNGs are enough: the point is the batch flow (per-file results -> ZIP), not the pixels.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("batch: convert several images to WebP and download a ZIP", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("file-input").setInputFiles([
+    { name: "ảnh một.png", mimeType: "image/png", buffer: PNG },
+    { name: "ảnh hai.png", mimeType: "image/png", buffer: PNG },
+  ]);
+  await expect(page.getByTestId("file-row")).toHaveCount(2);
+  await expect.poll(() => page.getByTestId("file-row").first().locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await page.getByTestId("operation-select").selectOption({ label: "Convert image format" });
+  await page.getByLabel(/Convert to|Chuyển sang/i).selectOption("webp");
+  await run(page);
+  await done(page);
+  const zip = await download(page);
+  expect(zip.subarray(0, 2).toString()).toBe("PK");
+  const names = zip.toString("latin1");
+  expect(names).toContain(".webp");
+});

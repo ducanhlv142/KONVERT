@@ -21,6 +21,7 @@ import {
   type FileInfo,
   type Job,
   type Operation,
+  previewUrl,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { initialPages, move, type PageItem } from "@/lib/pages";
@@ -147,6 +148,18 @@ export default function Home() {
               data-testid="file-row"
               className="flex flex-wrap items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800"
             >
+              {(f.mime.startsWith("image/") || f.extension === "pdf") && !f.encrypted && (
+                // eslint-disable-next-line @next/next/no-img-element -- tiny same-origin PNG from our API
+                <img
+                  src={previewUrl(f.file_id)}
+                  alt=""
+                  width={40}
+                  height={40}
+                  loading="lazy"
+                  className="size-10 rounded border border-neutral-200 object-cover dark:border-neutral-800"
+                  onError={(e) => (e.currentTarget.style.display = "none")}
+                />
+              )}
               <span className="mr-auto font-medium break-all">{f.name}</span>
               <span className="text-neutral-500">
                 {f.extension.toUpperCase()}
@@ -211,6 +224,7 @@ export default function Home() {
             <SchemaForm schema={op.params_schema} value={params} onChange={setParams} />
           )}
 
+          {op.per_file && files.length > 1 && <p className="text-xs text-neutral-500">{t("batchHint")}</p>}
           {hasEncrypted && op.id !== "pdf.unlock" && <p className="text-sm text-amber-600">{t("encrypted")}</p>}
           <div>
             <Button onClick={run} disabled={active || pending.length > 0}>

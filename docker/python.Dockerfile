@@ -1,5 +1,5 @@
-# Shared image for the API and the worker. Heavy engines (LibreOffice, Tesseract, FFmpeg...)
-# are added to the `worker` target in later phases.
+# Shared image for the API and the worker. Heavy engines (LibreOffice now; Tesseract, FFmpeg...)
+# are added to the `worker` target in later phases, so the API image stays small.
 FROM python:3.12-slim AS base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app \
     UV_COMPILE_BYTECODE=0 UV_LINK_MODE=copy PATH=/app/.venv/bin:$PATH
@@ -25,4 +25,14 @@ EXPOSE 8000
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn apps.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
 
 FROM base AS worker
+USER root
+# LibreOffice (headless Writer/Calc/Impress only). Fonts: Liberation (Arial/Times/Courier metrics),
+# Carlito (Calibri metrics), DejaVu (wide Unicode coverage). Caladea (Cambria metrics) is deliberately
+# NOT installed: it lacks many Vietnamese glyphs; the LibreOffice profile maps Cambria to Liberation Serif.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
+        fonts-liberation2 fonts-crosextra-carlito fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* && fc-cache -f
+USER konvert
+ENV HOME=/tmp
 CMD ["celery", "-A", "worker.celery_app", "worker", "-l", "info", "--concurrency", "2"]

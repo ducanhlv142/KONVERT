@@ -44,6 +44,19 @@ class MyOp:
 
 The registry finds it on startup, `GET /api/operations` publishes its JSON Schema, and the web form is generated from that schema. Folders starting with `_` are loaded only when `KONVERT_ENABLE_DEBUG_PLUGINS=true`.
 
+## Batch (`per_file`)
+
+An operation with `per_file = True` takes one input and is repeated by the pipeline for every file of the job (own sub-directories, unique output names, errors prefixed with the file name, fidelity aggregated). Operations that combine files (merge, images → PDF) leave it `False`. The UI shows a hint, and a job with several outputs downloads as a ZIP.
+
+## Adapters (Phase 2 additions)
+
+| Adapter | Engine | Notes |
+|---|---|---|
+| `core/adapters/soffice.py` | LibreOffice | `convert(src, src_ext, target, out_dir, work_dir)`; one profile per call |
+| `core/adapters/officetext.py` | python-docx / openpyxl / python-pptx | source text for the "missing words" check |
+| `core/adapters/imaging.py` | Pillow, pillow-heif | open (size cap, orientation), save per format, lossless JPEG metadata strip |
+| `core/adapters/scan.py` | OpenCV | page detection, perspective flattening, skew estimation |
+
 ## Job flow
 
 1. `POST /api/uploads` → `PUT .../chunks/{n}` (any order, resumable) → `POST .../complete` (assembles, detects format).

@@ -28,6 +28,7 @@ class ToImages(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = ["image/png", "image/jpeg"]
     params_schema: ClassVar[type[BaseModel]] = ToImagesParams
+    per_file: ClassVar[bool] = True
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
         p = ToImagesParams.model_validate(params)

@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from core.errors import OperationFailed, ValidationFailed
+from tests.officekit import VI_PARAS, make_docx, make_pptx, make_xlsx
+from tests.pdfkit import make_pdf, nfc, page_texts
+from tests.test_pdf_ops import run
+
+pytestmark = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice not installed")
+
+
+def _text(path: Path) -> str:
+    return " ".join(page_texts(path))
+
+
+def test_docx_to_pdf_keeps_vietnamese_text_in_default_fonts(tmp_path: Path) -> None:
+    """Regression: Cambria→Caladea lacks many Vietnamese glyphs; words were split per glyph."""
+    src = make_docx(tmp_path / "báo cáo.docx")  # python-docx default body font = Cambria
+    (out,), report = run("office.to_pdf", [src], {}, tmp_path)
+    text = _text(out)
+    for line in VI_PARAS:
+        assert nfc(line) in text, line
+    assert "Chi phí quản lý 320.000" in text.replace("  ", " ") or "Chi phí quản lý" in text
+    assert report.ok, report
+    assert report.details["missing_words_ratio"] == 0
+    assert out.name == "báo cáo.pdf"
+
+
+@pytest.mark.parametrize("font", ["Arial", "Times New Roman", "Calibri", "Courier New"])
+def test_common_fonts_keep_vietnamese_words_intact(tmp_path: Path, font: str) -> None:
+    (out,), report = run("office.to_pdf", [make_docx(tmp_path / "x.docx", font)], {}, tmp_path)
+    assert nfc(VI_PARAS[0]) in _text(out) and report.ok, (font, report)
+
+
+def test_xlsx_multiple_sheets_to_pdf(tmp_path: Path) -> None:
+    (out,), report = run("office.to_pdf", [make_xlsx(tmp_path / "bảng.xlsx")], {}, tmp_path)
+    text = _text(out)
+    assert "Phở bò Hà Nội" in text and "Nguyên liệu" in text  # both sheets are present
+    assert report.ok and report.details["pages"] >= 2
+
+
+def test_pptx_to_pdf_one_page_per_slide(tmp_path: Path) -> None:
+    (out,), report = run("office.to_pdf", [make_pptx(tmp_path / "kh.pptx")], {}, tmp_path)
+    texts = page_texts(out)
+    assert (
+        len(texts) == 2
+        and "Kế hoạch kinh doanh năm 2027" in texts[0]
+        and "Nguồn nhân lực" in texts[1]
+    )
+    assert report.ok
+
+
+def test_office_to_office_roundtrips(tmp_path: Path) -> None:
+    docx = make_docx(tmp_path / "a.docx", "Arial")
+    (odt,), _ = run("office.convert", [docx], {"target": "odt"}, tmp_path / "1")
+    (doc,), _ = run("office.convert", [odt], {"target": "doc"}, tmp_path / "2")
+    (back,), _ = run(
+        "office.convert", [doc], {"target": "docx"}, tmp_path / "3"
+    )  # legacy .doc → docx
+    from core.adapters import officetext
+
+    assert nfc(VI_PARAS[0]) in nfc(officetext.source_text(back, "docx") or "")
+
+    (xls,), _ = run(
+        "office.convert", [make_xlsx(tmp_path / "b.xlsx")], {"target": "xls"}, tmp_path / "4"
+    )
+    (xlsx,), _ = run("office.convert", [xls], {"target": "xlsx"}, tmp_path / "5")
+    assert "Phở bò Hà Nội" in (officetext.source_text(xlsx, "xlsx") or "")
+
+    (ppt,), _ = run(
+        "office.convert", [make_pptx(tmp_path / "c.pptx")], {"target": "ppt"}, tmp_path / "6"
+    )
+    (pdf,), _ = run("office.to_pdf", [ppt], {}, tmp_path / "7")
+    assert "Kế hoạch kinh doanh" in _text(pdf)
+
+
+def test_xlsx_to_csv_is_utf8(tmp_path: Path) -> None:
+    (csv,), _ = run("office.convert", [make_xlsx(tmp_path / "b.xlsx")], {"target": "csv"}, tmp_path)
+    assert "Phở bò Hà Nội,12,55000" in csv.read_text(encoding="utf-8")
+
+
+def test_rejects_wrong_family_and_same_format(tmp_path: Path) -> None:
+    docx = make_docx(tmp_path / "a.docx")
+    with pytest.raises(ValidationFailed, match="can only be converted to"):
+        run("office.convert", [docx], {"target": "xlsx"}, tmp_path / "1")
+    with pytest.raises(ValidationFailed, match="already"):
+        run("office.convert", [docx], {"target": "docx"}, tmp_path / "2")
+    junk = tmp_path / "x.docx"
+    junk.write_bytes(b"not a document at all")
+    with pytest.raises((OperationFailed, ValidationFailed)):
+        run("office.to_pdf", [junk], {}, tmp_path / "3")
+
+
+def test_batch_gives_each_file_its_own_result_and_unique_names(tmp_path: Path) -> None:
+    a, b = tmp_path / "a" / "same.docx", tmp_path / "b" / "same.docx"
+    a.parent.mkdir()
+    b.parent.mkdir()
+    make_docx(a)
+    make_docx(b, "Arial")
+    x = make_xlsx(tmp_path / "other.xlsx")
+    outs, report = run("office.to_pdf", [a, b, x], {}, tmp_path / "o")
+    assert sorted(o.name for o in outs) == ["other.pdf", "same (2).pdf", "same.pdf"]
+    assert report.ok and set(report.details) == {"same.docx", "other.xlsx"} | {"same.docx"}
+
+
+def test_batch_error_names_the_failing_file(tmp_path: Path) -> None:
+    good = make_docx(tmp_path / "good.docx")
+    bad = tmp_path / "bad.docx"
+    bad.write_bytes(b"garbage")
+    with pytest.raises((OperationFailed, ValidationFailed), match="bad.docx"):
+        run("office.to_pdf", [good, bad], {}, tmp_path / "o")
+
+
+def test_timeout_kills_libreoffice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "engine_timeout", 0.05)  # type: ignore[arg-type]
+    with pytest.raises(OperationFailed, match="too long"):
+        run("office.to_pdf", [make_docx(tmp_path / "a.docx")], {}, tmp_path)
+    leftovers = subprocess.run(
+        ["pgrep", "-f", str(tmp_path)], capture_output=True, text=True
+    ).stdout.split()  # noqa: S607
+    assert leftovers == []  # no orphaned soffice processes
+
+
+def test_profile_disables_macros_and_link_updates(tmp_path: Path) -> None:
+    from core.adapters.soffice import _write_profile
+
+    _write_profile(tmp_path)
+    xcu = (tmp_path / "user" / "registrymodifications.xcu").read_text()
+    assert (
+        "DisableMacrosExecution" in xcu
+        and "<value>3</value>" in xcu
+        and "BlockUntrustedRefererLinks" in xcu
+    )
+
+
+# --- PDF → DOCX / text --------------------------------------------------------------------
+def test_pdf_to_docx_keeps_vietnamese_words(tmp_path: Path) -> None:
+    src = make_pdf(tmp_path / "tài liệu.pdf", 2, fonts=True)
+    (out,), report = run("pdf.to_docx", [src], {}, tmp_path)
+    from core.adapters import officetext
+
+    text = nfc(officetext.source_text(out, "docx") or "")
+    assert "Cộng hòa xã hội chủ nghĩa Việt Nam" in text and "Độc lập – Tự do – Hạnh phúc" in text
+    assert out.name == "tài liệu.docx" and report.ok, report
+
+
+def test_docx_pdf_docx_roundtrip_with_table(tmp_path: Path) -> None:
+    (pdf,), _ = run(
+        "office.to_pdf", [make_docx(tmp_path / "a.docx", "Arial", grid=True)], {}, tmp_path / "1"
+    )
+    (docx,), report = run("pdf.to_docx", [pdf], {}, tmp_path / "2")
+    import docx as python_docx
+
+    d = python_docx.Document(str(docx))
+    cells = {c.text.strip() for t in d.tables for r in t.rows for c in r.cells}
+    assert {"Khoản mục", "Số tiền", "Doanh thu"} <= {nfc(c) for c in cells}, cells
+    assert report.ok, report
+
+
+def test_pdf_to_docx_warns_for_scans(tmp_path: Path) -> None:
+    from tests.pdfkit import make_scan_pdf
+
+    (_out,), report = run("pdf.to_docx", [make_scan_pdf(tmp_path / "scan.pdf", 1)], {}, tmp_path)
+    assert not report.ok and "OCR" in report.warnings[0]
+
+
+def test_pdf_to_text_and_html(tmp_path: Path) -> None:
+    src = make_pdf(tmp_path / "x.pdf", ["Phở bò – Hà Nội", "Bún chả Đà Nẵng"], fonts=True)
+    (txt,), _ = run("pdf.to_text", [src], {"format": "txt"}, tmp_path / "t")
+    assert nfc(txt.read_text(encoding="utf-8")) == "Phở bò – Hà Nội Bún chả Đà Nẵng"
+    (html,), _ = run("pdf.to_text", [src], {"format": "html", "pages": "2"}, tmp_path / "h")
+    import html as htmllib
+
+    body = htmllib.unescape(html.read_text(encoding="utf-8"))
+    assert 'id="page-2"' in body and "Bún chả Đà Nẵng" in body and "Phở" not in body

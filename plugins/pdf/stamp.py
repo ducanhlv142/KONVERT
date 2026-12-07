@@ -34,6 +34,7 @@ class Watermark(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = [PDF]
     params_schema: ClassVar[type[BaseModel]] = WatermarkParams
+    per_file: ClassVar[bool] = True
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
         p = WatermarkParams.model_validate(params)
@@ -73,6 +74,7 @@ class PageNumbers(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = [PDF]
     params_schema: ClassVar[type[BaseModel]] = PageNumberParams
+    per_file: ClassVar[bool] = True
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
         p = PageNumberParams.model_validate(params)

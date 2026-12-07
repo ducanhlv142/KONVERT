@@ -1,0 +1,75 @@
+"""Read the visible text of Office files, to check that a conversion did not lose or mangle words."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from pathlib import Path
+
+
+def words(text: str) -> set[str]:
+    """Lower-cased NFC word set (single characters ignored: too noisy)."""
+    norm = unicodedata.normalize("NFC", text).lower()
+    return {w for w in re.findall(r"\w+", norm) if len(w) > 1 and not w.isdigit()}
+
+
+def source_text(path: Path, ext: str) -> str | None:
+    """Text of a DOCX/XLSX/PPTX source, or None for formats we cannot read cheaply."""
+    try:
+        if ext == "docx":
+            return _docx(path)
+        if ext == "xlsx":
+            return _xlsx(path)
+        if ext == "pptx":
+            return _pptx(path)
+    except Exception:  # unreadable here does not mean the conversion failed
+        return None
+    return None
+
+
+def _docx(path: Path) -> str:
+    import docx
+
+    doc = docx.Document(str(path))
+    parts = [p.text for p in doc.paragraphs]
+    for table in doc.tables:
+        parts += [cell.text for row in table.rows for cell in row.cells]
+    return "\n".join(parts)
+
+
+def _xlsx(path: Path) -> str:
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        return "\n".join(
+            v
+            for ws in wb.worksheets
+            for row in ws.iter_rows(values_only=True)
+            for v in row
+            if isinstance(v, str)
+        )
+    finally:
+        wb.close()
+
+
+def _pptx(path: Path) -> str:
+    from pptx import Presentation
+
+    parts: list[str] = []
+    for slide in Presentation(str(path)).slides:
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                parts.append(shape.text_frame.text)
+            if getattr(shape, "has_table", False) and shape.has_table:
+                parts += [c.text for row in shape.table.rows for c in row.cells]
+    return "\n".join(parts)
+
+
+def missing_ratio(expected: str, produced: str) -> tuple[float, list[str]]:
+    """Share of expected words absent from `produced`, plus a few examples."""
+    want, got = words(expected), words(produced)
+    if not want:
+        return 0.0, []
+    missing = sorted(want - got)
+    return len(missing) / len(want), missing[:5]

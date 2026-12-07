@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from apps.api.routes.uploads import public_file
 from apps.api.security import get_owner
-from core.adapters import mupdf
+from core.adapters import imaging, mupdf
 from core.errors import ConflictError, NotFoundError
 from core.storage import LocalStorage, get_storage
 
@@ -56,6 +56,44 @@ def page_thumbnail(
     cache = fdir / "thumbs" / f"{page}_{w}.png"
     if not cache.is_file():
         png = mupdf.render_page_png(fdir / info["stored_name"], page - 1, w)
+        cache.parent.mkdir(exist_ok=True)
+        tmp = cache.with_suffix(".tmp")
+        tmp.write_bytes(png)
+        tmp.replace(cache)
+    return Response(
+        cache.read_bytes(),
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+PREVIEW_IMAGE_EXTS = {"jpg", "png", "webp", "avif", "heic", "tiff", "bmp", "gif"}
+
+
+@router.get("/{file_id}/preview")
+def file_preview(
+    file_id: str,
+    w: int = Query(120, ge=40, le=800),
+    owner: str = Depends(get_owner),
+    storage: LocalStorage = Depends(get_storage),
+) -> Response:
+    """Small PNG preview: page 1 for PDFs, the picture itself for images (cached until TTL)."""
+    info = load_owned_file(storage, file_id, owner)
+    ext = info["extension"]
+    fdir = storage.file_dir(file_id)
+    cache = fdir / "thumbs" / f"preview_{w}.png"
+    if not cache.is_file():
+        source = fdir / info["stored_name"]
+        if ext == "pdf":
+            if info.get("encrypted") or not info.get("pages"):
+                raise ConflictError("No preview available.")
+            png = mupdf.render_page_png(source, 0, w)
+        elif ext == "svg":
+            png = imaging.thumbnail_png(mupdf.render_svg_png(source, 96), w)
+        elif ext in PREVIEW_IMAGE_EXTS:
+            png = imaging.thumbnail_png(source, w)
+        else:
+            raise ConflictError("No preview available for this file type.")
         cache.parent.mkdir(exist_ok=True)
         tmp = cache.with_suffix(".tmp")
         tmp.write_bytes(png)

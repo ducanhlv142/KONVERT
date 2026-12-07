@@ -33,6 +33,7 @@ export type Operation = {
   group: string;
   min_inputs: number;
   max_inputs: number | null;
+  per_file?: boolean;
   input_types: string[];
   output_types: string[];
   params_schema: JsonSchema;
@@ -127,6 +128,8 @@ export const downloadUrl = (id: string) => `/api/jobs/${id}/download`;
 
 export const thumbUrl = (fileId: string, page: number, width = 160) =>
   `/api/files/${fileId}/pages/${page}/thumb?w=${width}`;
+
+export const previewUrl = (fileId: string, width = 96) => `/api/files/${fileId}/preview?w=${width}`;
 
 export async function deleteFile(id: string): Promise<void> {
   await json(await fetch(`/api/files/${id}`, { method: "DELETE" }));

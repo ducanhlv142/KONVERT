@@ -60,6 +60,7 @@ class Split(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = [PDF]
     params_schema: ClassVar[type[BaseModel]] = SplitParams
+    per_file: ClassVar[bool] = True
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
         p = SplitParams.model_validate(params)
@@ -115,6 +116,7 @@ class Rotate(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = [PDF]
     params_schema: ClassVar[type[BaseModel]] = RotateParams
+    per_file: ClassVar[bool] = True
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
         p = RotateParams.model_validate(params)
@@ -182,6 +184,7 @@ class Extract(BaseOperation):
     input_types: ClassVar[list[str]] = [PDF]
     output_types: ClassVar[list[str]] = [PDF]
     params_schema: ClassVar[type[BaseModel]] = ExtractParams
+    per_file: ClassVar[bool] = True
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
         p = ExtractParams.model_validate(params)

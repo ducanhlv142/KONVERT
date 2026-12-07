@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — Phase 2: Office and images
+
+- Office: `office.to_pdf` (docx/xlsx/pptx/odt/ods/odp/rtf/txt/csv → PDF) and `office.convert` (Office ↔ Office, ODF, RTF, HTML, TXT, CSV) through LibreOffice (`core/adapters/soffice.py`: per-job profile, macros off, process-group timeout, Cambria→Liberation Serif for Vietnamese). `pdf.to_docx` (pdf2docx) and `pdf.to_text` (txt/html).
+- Images: `image.convert` (PNG, JPG, WebP, AVIF, HEIC, TIFF, BMP, GIF; SVG → PNG; multi-page TIFF/GIF split into frames), rotate, flip, crop, resize, brightness/contrast/saturation, compress, remove EXIF/GPS (lossless for JPEG), straighten document photos (rotation + perspective, `core/adapters/scan.py`), images → PDF (HEIC/AVIF/TIFF pages included).
+- Batch: operations marked `per_file` run once per input file; several results download as a ZIP. Errors name the failing file. Output names stay unique.
+- API: `GET /api/files/{id}/preview?w=` (image and PDF thumbnails); detection for AVIF, HEIC, ODF, RTF, SVG; image pixel cap.
+- UI: thumbnails in the file list, colour picker for `format: color` parameters, batch hint.
+- Fidelity: Office → PDF reports page count, fonts and the share of source words missing from the PDF; image ops report size/difference; compress never returns a larger file.
+- Docker: LibreOffice and fonts are added to the `worker` image only; worker gets `HOME=/tmp` and 3 GB.
+- Deferred and documented: background removal (needs a model download).
+- Fixed while building: Caladea lacked Vietnamese glyphs; perspective flattening produced a wrong aspect ratio (now estimated from the camera model); SVG size used point units instead of CSS pixels.
+
 ## 0.2.0 — Phase 1: PDF core
 
 - Operations: merge, split (ranges / every N / each page / bookmarks / max size), rotate, reorder-rotate-delete-duplicate pages, extract, compress (lossless + low/medium/high), add/remove password (AES-256), text watermark, page numbers, image stamp (signature/seal), images → PDF, PDF → images.

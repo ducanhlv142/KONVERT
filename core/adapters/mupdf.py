@@ -17,6 +17,7 @@ from typing import Any
 import pymupdf
 from PIL import Image, ImageOps
 
+from core.adapters import imaging
 from core.config import get_settings
 from core.errors import OperationFailed
 
@@ -278,6 +279,24 @@ def _save(doc: Any, out: Path) -> None:
     doc.save(out, garbage=3, deflate=True)
 
 
+def render_svg_png(path: Path, dpi: int) -> bytes:
+    """Rasterise an SVG. MuPDF never fetches external resources, so a hostile SVG cannot phone home."""
+    try:
+        doc = pymupdf.open(path, filetype="svg")
+    except Exception as exc:
+        raise OperationFailed("This file is not a valid SVG image.") from exc
+    try:
+        page = doc[0]
+        scale = dpi / 96  # SVG user units are CSS pixels (1/96 inch); MuPDF's page units are points
+        if page.rect.width * page.rect.height * scale**2 > get_settings().max_image_pixels:
+            raise OperationFailed("This SVG is too large to render at this resolution.")
+        return bytes(
+            page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=True).tobytes("png")
+        )
+    finally:
+        doc.close()
+
+
 # --- compression ---------------------------------------------------------------------------------
 LOSSY_PRESETS = {
     "low": (200, 85),
@@ -299,10 +318,33 @@ def compress_images(src: Path, out: Path, level: str) -> None:
 
 
 # --- images → PDF -------------------------------------------------------------------------------
+def expand_frames(images: list[Path], work_dir: Path) -> list[Path]:
+    """One file per page: multi-page TIFFs are split into PNG frames, everything else passes through."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    out: list[Path] = []
+    for n, path in enumerate(images):
+        try:
+            with Image.open(path) as im:
+                frames = getattr(im, "n_frames", 1)
+                is_tiff = im.format == "TIFF"
+        except Exception as exc:
+            raise OperationFailed("One of the files is not a readable image.") from exc
+        if frames > 1 and is_tiff:
+            for i, frame in enumerate(imaging.iter_frames(path)):
+                target = work_dir / f"tiff{n}_{i:04d}.png"
+                frame.convert("RGBA" if "A" in frame.getbands() else "RGB").save(target)
+                out.append(target)
+        else:
+            out.append(path)
+    return out
+
+
 def images_to_pdf(
     images: list[Path], out: Path, page_size: str, margin_mm: float, work_dir: Path
-) -> None:
+) -> int:
+    """Write one page per image (or per TIFF frame). Returns the page count."""
     work_dir.mkdir(parents=True, exist_ok=True)
+    images = expand_frames(images, work_dir)
     doc = pymupdf.open()
     margin = margin_mm * 72 / 25.4
     max_px = get_settings().max_image_pixels
@@ -337,6 +379,8 @@ def images_to_pdf(
             filename=str(path),
             keep_proportion=True,
         )
+    count = int(doc.page_count)
     _save(doc, out)
     doc.close()
     shutil.rmtree(work_dir, ignore_errors=True)
+    return count

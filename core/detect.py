@@ -19,8 +19,15 @@ _OOXML = {
     "ppt/": ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
 }
 
+_ODF = {
+    "odt": "application/vnd.oasis.opendocument.text",
+    "ods": "application/vnd.oasis.opendocument.spreadsheet",
+    "odp": "application/vnd.oasis.opendocument.presentation",
+}
+
 _MAGIC: list[tuple[bytes, int, str, str]] = [
     (b"%PDF-", 0, "pdf", "application/pdf"),
+    (b"{\\rtf", 0, "rtf", "application/rtf"),
     (b"\x89PNG\r\n\x1a\n", 0, "png", "image/png"),
     (b"\xff\xd8\xff", 0, "jpg", "image/jpeg"),
     (b"GIF87a", 0, "gif", "image/gif"),
@@ -43,6 +50,7 @@ _EXT_MIME = {
     "txt": "text/plain", "md": "text/markdown", "csv": "text/csv", "json": "application/json",
     "html": "text/html", "svg": "image/svg+xml", "dxf": "image/vnd.dxf", "epub": "application/epub+zip",
     "doc": "application/msword", "xls": "application/vnd.ms-excel", "ppt": "application/vnd.ms-powerpoint",
+    "docm": "application/vnd.ms-word.document.macroenabled.12",
     "odt": "application/vnd.oasis.opendocument.text", "heic": "image/heic", "webp": "image/webp",
     "mp4": "video/mp4", "mov": "video/quicktime", "wav": "audio/x-wav",
 }  # fmt: skip
@@ -70,6 +78,11 @@ def detect(path: Path, claimed_name: str | None = None) -> Detected:
         same = claimed_ext == ext or (ext == "jpg" and claimed_ext == "jpeg")
         return Detected(ext, mime, "high", extension_mismatch=not same and claimed_ext in _known())
 
+    if _looks_like_svg(head):
+        return Detected(
+            "svg", "image/svg+xml", "high", extension_mismatch=claimed_ext not in ("svg", "")
+        )
+
     if _looks_like_dxf(head):
         return Detected("dxf", "image/vnd.dxf", "high")
 
@@ -87,7 +100,9 @@ def _known() -> set[str]:
 def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
     if head[4:8] == b"ftyp":
         brand = head[8:12]
-        if brand in (b"heic", b"heix", b"mif1", b"heim", b"hevc"):
+        if brand in (b"avif", b"avis"):
+            return "avif", "image/avif"
+        if brand in (b"heic", b"heix", b"mif1", b"heim", b"hevc", b"hevx", b"msf1"):
             return "heic", "image/heic"
         return "mp4", "video/mp4"
     if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
@@ -110,6 +125,9 @@ def _zip_kind(path: Path) -> tuple[str, str]:
                 mimetype = zf.read("mimetype")[:100].decode("ascii", "ignore")
                 if mimetype == "application/epub+zip":
                     return "epub", mimetype
+                for ext, odf in _ODF.items():
+                    if mimetype == odf:
+                        return ext, odf
             for prefix, kind in _OOXML.items():
                 if any(n.startswith(prefix) for n in names) and "[Content_Types].xml" in names:
                     return kind
@@ -121,6 +139,13 @@ def _zip_kind(path: Path) -> tuple[str, str]:
 def _looks_like_dxf(head: bytes) -> bool:
     text = head.decode("utf-8", "ignore").replace("\r", "")
     return text.lstrip().startswith("0\nSECTION") or "\n0\nSECTION\n" in text[:200]
+
+
+def _looks_like_svg(head: bytes) -> bool:
+    text = head.decode("utf-8", "ignore").lstrip("\ufeff \r\n\t").lower()
+    return "<svg" in text[:1024] and (
+        text.startswith("<?xml") or text.startswith("<svg") or "<!doctype svg" in text[:200]
+    )
 
 
 def _is_text(head: bytes) -> bool:

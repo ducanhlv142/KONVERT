@@ -86,6 +86,13 @@ function Field({
           value={value === undefined ? "" : String(value)}
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
         />
+      ) : prop.format === "color" ? (
+        <input
+          className={`${input} w-20 cursor-pointer p-1`}
+          type="color"
+          value={String(value ?? "#000000")}
+          onChange={(e) => onChange(e.target.value)}
+        />
       ) : (
         <input
           className={input}

@@ -50,6 +50,7 @@ class Operation(Protocol):
     min_inputs: ClassVar[int]
     max_inputs: ClassVar[int | None]
     secret_params: ClassVar[tuple[str, ...]]
+    per_file: ClassVar[bool]
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]: ...
 
@@ -65,6 +66,9 @@ class BaseOperation:
     min_inputs: ClassVar[int] = 1
     max_inputs: ClassVar[int | None] = 1
     secret_params: ClassVar[tuple[str, ...]] = ()
+    # True = the operation handles ONE input; the pipeline repeats it for every selected file
+    # (batch), giving each file its own outputs. `run` and `validate_output` get a single input.
+    per_file: ClassVar[bool] = False
 
     def validate_output(
         self, inputs: list[Path], outputs: list[Path], params: BaseModel
@@ -95,8 +99,9 @@ class Registry:
                 "title": op.title,
                 "title_vi": op.title_vi or op.title,
                 "group": op.group,
-                "min_inputs": op.min_inputs,
-                "max_inputs": op.max_inputs,
+                "min_inputs": input_bounds(op)[0],
+                "max_inputs": input_bounds(op)[1],
+                "per_file": op.per_file,
                 "input_types": op.input_types,
                 "output_types": op.output_types,
                 "params_schema": op.params_schema.model_json_schema(),
@@ -143,3 +148,10 @@ def accepts(op: Operation, mime: str, extension: str) -> bool:
         if t.endswith("/*") and mime.startswith(t[:-1]):
             return True
     return False
+
+
+def input_bounds(op: Operation) -> tuple[int, int | None]:
+    """(min, max) number of input files; batch operations accept any number from 1."""
+    if op.per_file:
+        return 1, None
+    return op.min_inputs, op.max_inputs

@@ -31,7 +31,7 @@ from core.db import (
 from core.errors import ConflictError, KonvertError, NotFoundError, ValidationFailed
 from core.events import channel
 from core.pipeline import parse_params
-from core.registry import accepts, get_registry
+from core.registry import accepts, get_registry, input_bounds
 from core.storage import LocalStorage, get_storage, new_id
 from worker.celery_app import app as celery_app
 from worker.tasks import run_job
@@ -67,8 +67,9 @@ def create_job(
     if len(body.file_ids) > settings.max_files_per_job:
         raise ValidationFailed(f"Too many files (max {settings.max_files_per_job}).")
     n = len(body.file_ids)
-    if n < op.min_inputs or (op.max_inputs is not None and n > op.max_inputs):
-        need = f"{op.min_inputs}" if op.min_inputs == op.max_inputs else f"{op.min_inputs}+"
+    lo, hi = input_bounds(op)
+    if n < lo or (hi is not None and n > hi):
+        need = f"{lo}" if lo == hi else f"{lo}+"
         raise ValidationFailed(f"This operation needs {need} file(s).")
     parse_params(op, body.params)  # fail fast, before queueing
     for fid in body.file_ids:
