@@ -5,6 +5,7 @@ from pathlib import Path
 import pikepdf
 import pymupdf
 import pytest
+from PIL import Image
 
 from core.errors import OperationFailed, ValidationFailed
 from core.pagespec import parse_groups, parse_pages
@@ -241,9 +242,11 @@ def test_page_numbers_on_rotated_page_stay_inside(tmp_path: Path) -> None:
     (out,), _ = run("pdf.page_numbers", [rot], {"position": "bottom-center"}, tmp_path / "n")
     with pymupdf.open(out) as doc:
         page = doc[0]
-        pix = page.get_pixmap(dpi=72)  # what the viewer sees (page is landscape after rotation)
-        rows = range(pix.height - 60, pix.height - 10)
-        cols = range(pix.width // 2 - 40, pix.width // 2 + 40)
+        # What the viewer sees (landscape after rotation). 144 dpi so that a thin "1" in any font
+        # covers clearly more pixels than the threshold.
+        pix = page.get_pixmap(dpi=144)
+        rows = range(pix.height - 120, pix.height - 20)
+        cols = range(pix.width // 2 - 80, pix.width // 2 + 80)
         dark = sum(1 for y in rows for x in cols if pix.pixel(x, y)[0] < 128)
         assert dark > 10  # a digit is drawn near the bottom centre, upright or not
 
@@ -372,3 +375,34 @@ def test_stamp_image_is_upright_on_rotated_pages(tmp_path: Path, angle: int) -> 
                     blue_y.append(y)
     assert red_y and blue_y
     assert sum(red_y) / len(red_y) < sum(blue_y) / len(blue_y)  # red stays above blue visually
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_stamp_on_cropped_rotated_page(tmp_path: Path, rotation: int) -> None:
+    doc = pymupdf.open()
+    page = doc.new_page(width=700, height=900)
+    page.set_cropbox(pymupdf.Rect(70, 40, 470, 640))
+    page.set_rotation(rotation)
+    doc.save(tmp_path / "crop.pdf")
+    stamp = tmp_path / "stamp.png"
+    Image.new("RGB", (60, 30), (0, 0, 0)).save(stamp)
+    params = {"x_pct": 80, "y_pct": 85, "width_pct": 20}
+    (out,), _ = run("pdf.stamp_image", [tmp_path / "crop.pdf", stamp], params, tmp_path)
+    with pymupdf.open(out) as result:
+        pix = result[0].get_pixmap(dpi=72, colorspace=pymupdf.csGRAY)  # as the reader sees it
+    dark = [(x, y) for y in range(pix.height) for x in range(pix.width) if pix.pixel(x, y)[0] < 128]
+    assert dark, "the stamp is not on the page"
+    width, height = pix.width * 0.2, pix.width * 0.1
+    expected = (
+        pix.width * 0.8 - width / 2,
+        pix.height * 0.85 - height / 2,
+        pix.width * 0.8 + width / 2,
+        pix.height * 0.85 + height / 2,
+    )
+    got = (
+        min(x for x, _ in dark),
+        min(y for _, y in dark),
+        max(x for x, _ in dark) + 1,
+        max(y for _, y in dark) + 1,
+    )
+    assert max(abs(a - b) for a, b in zip(got, expected, strict=True)) <= 2, (got, expected)

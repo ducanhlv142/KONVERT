@@ -11,9 +11,19 @@ from typing import Any
 import pymupdf
 from PIL import Image
 
-FONT_SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-FONT_SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
-FONT_MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+_DEJAVU = "/usr/share/fonts/truetype/dejavu"
+_WINDOWS = "C:/Windows/Fonts"
+
+
+def _font(dejavu: str, windows: str) -> str:
+    """DejaVu on Linux; the matching Windows core font (Vietnamese-capable) elsewhere."""
+    linux = f"{_DEJAVU}/{dejavu}"
+    return linux if Path(linux).is_file() else f"{_WINDOWS}/{windows}"
+
+
+FONT_SANS = _font("DejaVuSans.ttf", "arial.ttf")
+FONT_SERIF = _font("DejaVuSerif.ttf", "times.ttf")
+FONT_MONO = _font("DejaVuSansMono.ttf", "cour.ttf")
 
 VI_LINES = [
     "Cộng hòa xã hội chủ nghĩa Việt Nam",

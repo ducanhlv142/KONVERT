@@ -10,6 +10,8 @@ import contextlib
 import secrets
 import shutil
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -263,14 +265,42 @@ def stamp_image(
             w = vis.width * width_pct / 100
             h = w * ratio
             cx, cy = vis.width * x_pct / 100, vis.height * y_pct / 100
-            rect = (
-                pymupdf.Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-                * page.derotation_matrix
-            ).normalize()
-            page.insert_image(rect, filename=str(prepared), rotate=page.rotation, overlay=True)
+            visual = pymupdf.Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+            with _unrotated(page) as angle:
+                rect = _visual_to_page(visual, angle, page.rect.width, page.rect.height)
+                page.insert_image(rect, filename=str(prepared), rotate=angle, overlay=True)
         _save(doc, out)
     finally:
         doc.close()
+
+
+@contextmanager
+def _unrotated(page: Any) -> Iterator[int]:
+    """Work on the page with /Rotate cleared, then restore it. Yields the original angle.
+
+    Mapping through `derotation_matrix` is wrong when a rotated page also has an offset CropBox
+    (the result is shifted by the offset), so we do not rely on it."""
+    angle = page.rotation
+    page.set_rotation(0)
+    try:
+        yield angle
+    finally:
+        page.set_rotation(angle)
+
+
+def _visual_to_page(rect: Any, angle: int, width: float, height: float) -> Any:
+    """Map a rectangle as the reader sees it to the coordinates of the unrotated page, whose
+    visible area is `width` x `height`."""
+
+    def point(x: float, y: float) -> tuple[float, float]:
+        return {
+            0: (x, y),
+            90: (y, height - x),
+            180: (width - x, height - y),
+            270: (width - y, x),
+        }[angle]
+
+    return pymupdf.Rect(point(rect.x0, rect.y0), point(rect.x1, rect.y1)).normalize()
 
 
 def _save(doc: Any, out: Path) -> None:
