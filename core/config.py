@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     engine_timeout: int = Field(300, ge=1)
     # Unicode TTF used for watermarks and page numbers. Empty = search common locations.
     font_path: str = ""
+    # OCR: Tesseract executable (name on PATH or full path) and optional tessdata directory
+    # (e.g. a folder with tessdata_best models). Empty = Tesseract's default.
+    tesseract_cmd: str = "tesseract"
+    tessdata_dir: str = ""
+    ocr_workers: int = Field(2, ge=1, le=16)
 
     rate_limit_per_minute: int = Field(600, ge=1)
     cors_origins: str = ""

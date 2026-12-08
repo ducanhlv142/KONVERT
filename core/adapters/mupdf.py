@@ -370,9 +370,18 @@ def expand_frames(images: list[Path], work_dir: Path) -> list[Path]:
 
 
 def images_to_pdf(
-    images: list[Path], out: Path, page_size: str, margin_mm: float, work_dir: Path
+    images: list[Path],
+    out: Path,
+    page_size: str,
+    margin_mm: float,
+    work_dir: Path,
+    default_dpi: float = 72,
 ) -> int:
-    """Write one page per image (or per TIFF frame). Returns the page count."""
+    """Write one page per image (or per TIFF frame). Returns the page count.
+
+    `default_dpi` sizes "fit" pages of images that carry no resolution (photos, screenshots). When it
+    is above 72 it also replaces values below 100, which cameras write by default and which would
+    otherwise make a photo a metre-wide page."""
     work_dir.mkdir(parents=True, exist_ok=True)
     images = expand_frames(images, work_dir)
     doc = pymupdf.open()
@@ -383,7 +392,9 @@ def images_to_pdf(
             with Image.open(path) as im:
                 if im.width * im.height > max_px:
                     raise OperationFailed("An image is too large to convert.")
-                fmt, dpi = im.format, im.info.get("dpi", (72, 72))[0] or 72
+                fmt, dpi = im.format, im.info.get("dpi", (default_dpi,))[0] or default_dpi
+                if default_dpi > 72 and float(dpi) < 100:
+                    dpi = default_dpi
                 needs_rewrite = fmt not in ("JPEG", "PNG") or (im.getexif().get(274, 1) != 1)
                 if needs_rewrite:
                     fixed = ImageOps.exif_transpose(im)
@@ -414,3 +425,96 @@ def images_to_pdf(
     doc.close()
     shutil.rmtree(work_dir, ignore_errors=True)
     return count
+
+
+# --- OCR support -----------------------------------------------------------------------------------
+# The OCR plugin renders pages here, lets Tesseract produce a text-only PDF per page, and lays that
+# invisible text over the ORIGINAL page. The page's images and vector content are never re-encoded.
+def page_text_kind(page: Any) -> str:
+    """Kind of text on a page: none, invisible (render mode 3, e.g. an old OCR layer) or visible."""
+    visible = invisible = False
+    for span in page.get_texttrace():
+        if not any(ch[0] > 32 for ch in span.get("chars", ())):
+            continue
+        if span.get("type") == 3 or span.get("opacity", 1) == 0:
+            invisible = True
+        else:
+            visible = True
+            break
+    return "visible" if visible else "invisible" if invisible else "none"
+
+
+def looks_like_stamped_scan(page: Any, max_chars: int = 200) -> bool:
+    """A large raster image with only a little real text, e.g. a scan carrying a digital-signature
+    stamp or a page number. Such a page is probably mostly unsearchable."""
+    chars = sum(1 for ch in page.get_text() if not ch.isspace())
+    return chars < max_chars and native_dpi(page) is not None
+
+
+def native_dpi(page: Any) -> float | None:
+    """Resolution of the main raster image on the page (a scan), or None if there is none."""
+    page_area = max(page.rect.width * page.rect.height, 1)
+    best: float | None = None
+    for info in page.get_image_info():
+        box = pymupdf.Rect(info["bbox"])
+        area = box.width * box.height
+        if area < 0.2 * page_area or not info.get("width") or not info.get("height"):
+            continue
+        dpi = ((info["width"] * info["height"]) / area) ** 0.5 * 72
+        best = dpi if best is None else max(best, dpi)
+    return best
+
+
+def render_for_ocr(page: Any, dpi: int, target: Path) -> int:
+    """Render the page as seen by a reader (rotation applied) in greyscale. Returns the dpi used,
+    lowered if needed to respect the pixel cap."""
+    cap = get_settings().max_image_pixels
+    area_in = max(page.rect.width * page.rect.height / 72**2, 1e-6)
+    dpi = int(min(dpi, (cap / area_in) ** 0.5))
+    if dpi < 72:
+        raise OperationFailed("A page is too large to OCR.")
+    pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY, alpha=False)
+    pix.set_dpi(dpi, dpi)
+    pix.save(target)
+    return dpi
+
+
+def set_rotation(page: Any, degrees: int) -> None:
+    page.set_rotation(degrees % 360)
+
+
+def strip_text(page: Any) -> None:
+    """Remove all text of a page, keeping images and drawings (used to redo an old OCR layer)."""
+    with _unrotated(page):
+        page.add_redact_annot(page.rect, fill=False)
+        page.apply_redactions(
+            images=pymupdf.PDF_REDACT_IMAGE_NONE,  # type: ignore[attr-defined]
+            graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,  # type: ignore[attr-defined]
+            text=pymupdf.PDF_REDACT_TEXT_REMOVE,  # type: ignore[attr-defined]
+        )
+
+
+def add_text_layer(page: Any, layer_pdf: Path) -> None:
+    """Lay Tesseract's text-only page over `page`, stretched to the visible page rectangle."""
+    with pymupdf.open(layer_pdf) as layer:
+        if layer.page_count < 1:
+            raise OperationFailed("OCR did not produce a text layer for a page.")
+        with _unrotated(page) as angle:
+            # show_pdf_page turns counter-clockwise, /Rotate clockwise: the same angle cancels out.
+            page.show_pdf_page(
+                page.rect, layer, 0, keep_proportion=False, overlay=True, rotate=angle
+            )
+
+
+def new_pdf() -> Any:
+    return pymupdf.open()
+
+
+def save_pdf(doc: Any, out: Path) -> None:
+    doc.save(out, garbage=3, deflate=True)
+
+
+def page_texts(path: Path, indexes: list[int]) -> list[str]:
+    """NFC text of the given pages (used to verify an OCR text layer can be extracted)."""
+    with open_doc(path) as doc:
+        return [unicodedata.normalize("NFC", doc[i].get_text()) for i in indexes]

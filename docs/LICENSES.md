@@ -12,8 +12,9 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 | Pillow, pillow-heif (libheif, libde265, x265 in the wheels) | Image conversion, HEIC/AVIF | HPND / BSD-3 / LGPL-3.0; bundled x265 is GPL-2.0 | The HEIC encoder wheel contents decide the obligations: re-check when redistributing. |
 | OpenCV (headless), NumPy | Document straightening | Apache-2.0 / BSD | Wheels bundle LGPL FFmpeg parts not used by KONVERT. |
 | python-docx, openpyxl, python-pptx | Reading Office files (fidelity checks) | MIT | |
+| Tesseract 5 + `vie`, `eng`, `osd` models | OCR (Phase 3) | Apache-2.0 | Run as a separate process per page, worker image only (Debian packages; models come from tessdata_fast). |
 | Fonts: Liberation 2, Carlito, DejaVu | Office rendering, watermarks | OFL-1.1 / Bitstream Vera-derived | Installed from Debian packages in the images. |
 | ODA File Converter | DWG ↔ DXF | Proprietary, free with restrictions | Cannot be redistributed in an image; the user downloads it. LibreDWG (GPL-3.0) is the fallback. |
-| Pandoc, Calibre, FFmpeg, Tesseract, OCRmyPDF, qpdf/pikepdf, ezdxf | Various | MPL/GPL/LGPL/Apache/MIT mixes | Invoked as separate processes where possible. Check FFmpeg build flags (GPL vs LGPL). |
+| Pandoc, Calibre, FFmpeg, ezdxf | Various | MPL/GPL/LGPL/Apache/MIT mixes | Invoked as separate processes where possible. Check FFmpeg build flags (GPL vs LGPL). |
 
 Fine for personal use and self-hosting. Re-check before shipping a product.

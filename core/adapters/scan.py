@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -36,6 +37,14 @@ def straighten(im: Image.Image, mode: str, enhance: str) -> Image.Image:
             )
         return Image.fromarray(gray)
     return Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+
+
+def tilt_of(path: Path) -> float:
+    """Estimated tilt of the text lines of an image, in degrees (0 if there is nothing to measure).
+    Only angles up to 15 degrees are searched."""
+    with Image.open(path) as im:
+        gray = np.asarray(im.convert("L"))
+    return abs(_skew_angle(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)))
 
 
 def _order(pts: np.ndarray) -> np.ndarray:

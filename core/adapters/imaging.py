@@ -200,3 +200,37 @@ def thumbnail_png(source: Path | bytes, width: int) -> bytes:
     if frame.mode not in ("RGB", "RGBA", "L", "LA"):
         frame = frame.convert("RGBA" if "A" in frame.getbands() else "RGB")
     return image_to_png_bytes(frame)
+
+
+# --- OCR support -----------------------------------------------------------------------------------
+def rotate_file(path: Path, clockwise: int) -> None:
+    """Rotate an image file in place by a multiple of 90 degrees (exact, no resampling)."""
+    if clockwise % 360 == 0:
+        return
+    with Image.open(path) as im:
+        im.load()
+        turned = im.rotate(-clockwise, expand=True)
+    turned.save(path)
+
+
+def frames_for_ocr(path: Path, work_dir: Path, default_dpi: int = 300) -> list[tuple[Path, int]]:
+    """Every frame of an image as an upright greyscale PNG, with the resolution to tell the OCR.
+
+    Images without a plausible resolution (missing, or the 72 dpi cameras write) get `default_dpi`.
+    """
+    work_dir.mkdir(parents=True, exist_ok=True)
+    frames = iter_frames(path)  # validates the file and the pixel cap
+    with Image.open(path) as probe:
+        dpi_info = probe.info.get("dpi", (0, 0))
+    try:
+        dpi = int(round(float(dpi_info[0])))
+    except (TypeError, ValueError, IndexError):
+        dpi = 0
+    if dpi < 100:
+        dpi = default_dpi
+    out: list[tuple[Path, int]] = []
+    for n, frame in enumerate(frames):
+        target = work_dir / f"frame{n:04d}.png"
+        flatten(frame).convert("L").save(target, dpi=(dpi, dpi))
+        out.append((target, dpi))
+    return out

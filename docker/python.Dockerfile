@@ -32,6 +32,7 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
         fonts-liberation2 fonts-crosextra-carlito fonts-dejavu-core \
+        tesseract-ocr tesseract-ocr-vie \
     && rm -rf /var/lib/apt/lists/* && fc-cache -f
 USER konvert
 ENV HOME=/tmp

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — Phase 3: OCR
+
+- Operations: `ocr.pdf` (scan → searchable PDF; the page pictures are not re-encoded), `ocr.images_to_pdf` (photos/scans → searchable PDF), `ocr.to_text` (PDF/image → TXT, NFC). Languages `vie`, `eng`, `vie+eng`.
+- Own pipeline on Tesseract 5 + PyMuPDF (`core/adapters/tesseract.py`, `plugins/ocr/`), without OCRmyPDF or Ghostscript.
+- Options: skip or redo an old invisible OCR layer, auto-rotate, render resolution.
+- Fidelity report: mean confidence, low-confidence and rotated pages, whether the text layer reads back; warnings for tilted pages and for scans skipped because they carry a little real text.
+- Tests compare recognised text with the source and word boxes across rotations and cropped pages. CI installs Tesseract.
+- Docker: Tesseract with Vietnamese model in the `worker` image (not built yet). New settings `KONVERT_TESSERACT_CMD`, `KONVERT_TESSDATA_DIR`, `KONVERT_OCR_WORKERS`.
+- Fixed while building: the OCR text layer was upside down on pages rotated 90/270 degrees and shifted on rotated cropped pages; queued pages kept running after a failure or timeout.
+- Fixed from earlier phases: image stamps were misplaced, or off the page, on rotated pages with an offset CropBox; engine timeouts crashed on Windows; tests needed Linux font paths.
+
 ## 0.3.0 — Phase 2: Office and images
 
 - Office: `office.to_pdf` (docx/xlsx/pptx/odt/ods/odp/rtf/txt/csv → PDF) and `office.convert` (Office ↔ Office, ODF, RTF, HTML, TXT, CSV) through LibreOffice (`core/adapters/soffice.py`: per-job profile, macros off, process-group timeout, Cambria→Liberation Serif for Vietnamese). `pdf.to_docx` (pdf2docx) and `pdf.to_text` (txt/html).

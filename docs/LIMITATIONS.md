@@ -2,6 +2,27 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## Phase 3 (OCR)
+
+- **Tested on computer-drawn pages only.** The tests draw Vietnamese text into clean images. No real scanner output or phone photo is in the test set, so accuracy on real documents is unmeasured. **Handwriting, stamps over text, tables and multi-column layouts are untested.** Always proofread names, numbers and dates.
+- **Tilted pages are not deskewed.** In our measurements (12 pt text, 300 dpi) up to 3 degrees reads correctly; at 5 degrees words are wrong or out of order and at 10 degrees nothing is found, while Tesseract can still report over 90 % confidence. The report warns above 3.5 degrees (estimate searched up to 15 degrees). Photos can be fixed first with *Straighten document photo*; scanned PDFs have no deskew step yet.
+- **A page with any visible text is never OCR'd**, in both `skip` and `redo` mode, so that nothing is duplicated. A scan carrying a digital-signature stamp, header or page number therefore stays unsearchable. The report warns when such a page looks like a scan (large picture, under 200 characters of text); a stamped scan with more text than that is skipped without a warning.
+- **Confidence is Tesseract's own estimate**, not a measure of correctness. A page is flagged below 60 %.
+- **The "read back" check** only proves the recognised words can be extracted from the PDF, not that they are right.
+- **Models:** the Docker image uses Debian's `tessdata_fast` Vietnamese and English models. `tessdata_best` can be used via `KONVERT_TESSDATA_DIR` (that folder also needs `osd` for auto-rotation); we have not compared the two.
+- **Auto-rotation** relies on Tesseract's orientation detection. On pages with very little text it does nothing.
+- **Long documents:** a job is stopped after `KONVERT_JOB_TIME_LIMIT` (600 s). We measured about 2 s per A4 page of text with 2 workers on a 12-thread desktop, so very large scans need splitting or a higher limit. All pages are rendered to disk before recognition finishes.
+- **Selection highlighting** follows Tesseract's word boxes with an invisible glyph-less font; some PDF readers highlight slightly off the printed letters.
+- **TXT output** follows Tesseract's reading order; layout is not preserved. Pages are separated by a form feed.
+- **CI** installs Tesseract so the engine tests run, but this change has not been run on GitHub yet.
+
+## Development on Windows
+
+- Docker was not available, so **the images (including the new Tesseract packages) were not built or run**.
+- LibreOffice was not installed: **the Office tests were skipped** for this release (Office code is unchanged apart from the timeout kill on Windows, which has no test).
+- The API tests sometimes hang (about 1 run in 15) while closing the asyncio event loop at teardown on Windows with Python 3.14. The previous release hangs the same way. Not investigated further; CI runs on Linux.
+- `next build` fails at the `standalone` output step without Developer Mode (symlinks are not permitted). Type check, lint and unit tests pass.
+
 ## Phase 2 (Office and images)
 
 - **Background removal is not included.** It needs an ML model download (U²-Net/rembg-class) that we do not ship or fetch silently. It comes with the AI phase, behind an adapter, with the model licence documented.
@@ -25,7 +46,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Passwords** typed for protect/unlock travel through the task queue and the job row, and are overwritten with `***` when the job ends (success, failure, cancel). They are not logged, but are briefly present in Redis and SQLite.
 - Encrypted PDFs must be unlocked first; the other operations refuse them with a clear message. Owner-only restrictions (print/copy) are advisory, as in every PDF reader.
 - Split by size is greedy and approximate (a single page larger than the limit still gets its own file). It re-saves repeatedly, so it is slow on very large files.
-- Page rotation on pages that already carry `/Rotate` is handled for overlays (verified for 0/90/180/270), but PDFs with unusual `CropBox`/`MediaBox` offsets are untested.
+- Page rotation on pages that already carry `/Rotate` is handled for overlays (verified for 0/90/180/270), Rotated pages with an offset `CropBox` are tested for image stamps and the OCR text layer (both were misplaced and are fixed in 0.4.0); other unusual `CropBox`/`MediaBox` combinations are untested.
 - Not yet in Phase 1: fill forms, redaction, metadata editing, crop, compare, edit text (later phases).
 
 ## Phase 0
