@@ -451,6 +451,10 @@ def looks_like_stamped_scan(page: Any, max_chars: int = 200) -> bool:
     return chars < max_chars and native_dpi(page) is not None
 
 
+MIN_SCAN_DPI = 140
+MIN_SCAN_PIXELS = 1200  # short side; A4 at 150 dpi has 1240
+
+
 def native_dpi(page: Any) -> float | None:
     """Resolution of the main raster image on the page (a scan), or None if there is none."""
     page_area = max(page.rect.width * page.rect.height, 1)
@@ -463,6 +467,16 @@ def native_dpi(page: Any) -> float | None:
         dpi = ((info["width"] * info["height"]) / area) ** 0.5 * 72
         best = dpi if best is None else max(best, dpi)
     return best
+
+
+def low_resolution_scan(page: Any) -> float | None:
+    """DPI of the page's scan if it is too coarse to read reliably, else None. A low DPI alone is
+    not enough: photos are often tagged 72 dpi although they have plenty of pixels."""
+    dpi = native_dpi(page)
+    if dpi is None or dpi >= MIN_SCAN_DPI:
+        return None
+    short_side = min(page.rect.width, page.rect.height) / 72 * dpi
+    return dpi if short_side < MIN_SCAN_PIXELS else None
 
 
 def render_for_ocr(page: Any, dpi: int, target: Path) -> int:

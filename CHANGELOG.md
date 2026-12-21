@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- OCR warns when a scan is too coarse (under 140 DPI and few pixels) to be read reliably.
 - Debug plugins are now off by default in `docker-compose.yml` and `.env.example`.
 - CI installs LibreOffice, so the Office tests run there.
 - Web: "by KUVKO" footer with the official KUVKO symbol (brand v1.0.0, `apps/web/public/brand/`) and the KUVKO colour variables. KONVERT keeps its own name and favicon.

@@ -39,6 +39,7 @@ class PageResult:
     rotated: int = 0  # clockwise degrees added to make the page upright
     unread_scan: bool = False  # skipped for its real text, but mostly an image
     tilt: float = 0.0  # estimated tilt of the text lines in degrees
+    low_dpi: float | None = None  # set when the scan is too coarse to read reliably
 
 
 @dataclass
@@ -142,10 +143,12 @@ def ocr_pdf(
                 todo.append(i)
 
         futures: dict[int, Future[tuple[tesseract.OcrPage, int, float]]] = {}
+        coarse: dict[int, float | None] = {}
         with _page_pool() as pool:
             for i in todo:
                 page = doc[i]
                 image = work_dir / f"page{i + 1:05d}.png"
+                coarse[i] = mupdf.low_resolution_scan(page)
                 dpi = mupdf.render_for_ocr(
                     page, choose_dpi(mupdf.native_dpi(page), resolution), image
                 )
@@ -167,6 +170,7 @@ def ocr_pdf(
                     words=page_ocr.word_count,
                     rotated=angle,
                     tilt=tilt,
+                    low_dpi=coarse[i],
                 )
                 progress(done / max(len(todo), 1), f"Recognised page {i + 1}")
         mupdf.save_pdf(doc, out)
@@ -218,6 +222,12 @@ def report(run: OcrRun | None, layer_pdf: Path | None = None) -> FidelityReport:
                 "it looks like a scan. Its picture is not searchable."
             )
     for p in ocr:
+        if p.low_dpi is not None:
+            warnings.append(
+                f"Page {p.index + 1}: the scan is only about {p.low_dpi:.0f} DPI, so many words and "
+                "accents are likely wrong even if the confidence looks fine. Scan it again at "
+                "300 DPI."
+            )
         if p.tilt > MAX_TILT:
             warnings.append(
                 f"Page {p.index + 1}: the text is tilted by about {p.tilt:.0f} degrees, so words "

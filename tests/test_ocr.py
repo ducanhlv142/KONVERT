@@ -336,3 +336,22 @@ def test_blank_page_warns(tmp_path: Path) -> None:
     (out,), report = run("ocr.pdf", [src], {}, tmp_path)
     assert out.is_file() and not report.ok
     assert any("no text was recognised" in w for w in report.warnings)
+
+
+@pytest.mark.parametrize(
+    ("pixels", "points", "coarse"),
+    [
+        ((600, 823), (432, 592), True),  # a 100 dpi scan
+        ((2480, 3508), (595, 842), False),  # 300 dpi A4
+        ((3000, 4000), (3000, 4000), False),  # a photo tagged 72 dpi still has enough pixels
+    ],
+)
+def test_low_resolution_scan(
+    tmp_path: Path, pixels: tuple[int, int], points: tuple[int, int], coarse: bool
+) -> None:
+    img = tmp_path / "scan.png"
+    Image.new("L", pixels, 255).save(img)
+    doc = pymupdf.open()
+    page = doc.new_page(width=points[0], height=points[1])
+    page.insert_image(page.rect, filename=str(img))
+    assert (mupdf.low_resolution_scan(page) is not None) is coarse
