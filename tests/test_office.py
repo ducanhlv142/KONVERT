@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -116,15 +117,26 @@ def test_batch_error_names_the_failing_file(tmp_path: Path) -> None:
         run("office.to_pdf", [good, bad], {}, tmp_path / "o")
 
 
+def _processes_mentioning(path: Path) -> list[str]:
+    """Ids of running processes whose command line contains `path` (in any slash style)."""
+    if sys.platform != "win32":
+        cmd = ["pgrep", "-f", str(path)]
+    else:  # the folder name is enough, and survives the file:/// form LibreOffice is given
+        script = (
+            "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and "
+            f"$_.CommandLine -like '*{path.name}*' }} | ForEach-Object ProcessId"
+        )
+        cmd = ["powershell", "-NoProfile", "-Command", script]
+    return subprocess.run(cmd, capture_output=True, text=True).stdout.split()  # noqa: S603
+
+
 def test_timeout_kills_libreoffice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from core.config import get_settings
 
     monkeypatch.setattr(get_settings(), "engine_timeout", 0.05)  # type: ignore[arg-type]
     with pytest.raises(OperationFailed, match="too long"):
         run("office.to_pdf", [make_docx(tmp_path / "a.docx")], {}, tmp_path)
-    leftovers = subprocess.run(
-        ["pgrep", "-f", str(tmp_path)], capture_output=True, text=True
-    ).stdout.split()  # noqa: S607
+    leftovers = _processes_mentioning(tmp_path)
     assert leftovers == []  # no orphaned soffice processes
 
 
@@ -178,5 +190,6 @@ def test_pdf_to_text_and_html(tmp_path: Path) -> None:
     (html,), _ = run("pdf.to_text", [src], {"format": "html", "pages": "2"}, tmp_path / "h")
     import html as htmllib
 
-    body = htmllib.unescape(html.read_text(encoding="utf-8"))
+    # Some fonts (Arial on Windows) map the space glyph to a no-break space.
+    body = htmllib.unescape(html.read_text(encoding="utf-8")).replace("\xa0", " ")
     assert 'id="page-2"' in body and "Bún chả Đà Nẵng" in body and "Phở" not in body
