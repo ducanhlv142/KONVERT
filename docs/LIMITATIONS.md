@@ -2,6 +2,17 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## Phase 4 (Media)
+
+- **Tested on generated clips only** (test pattern and sine tone). Real phone, camera and screen-recorder files (variable frame rate, HDR, unusual codecs) are not in the test set.
+- **Re-encoding loses some quality.** Conversion copies the streams when the target format can hold them; otherwise H.264 (CRF 18/23/28), VP9 or AAC 192 kbit/s is used. Compression always re-encodes the picture and keeps compatible sound untouched.
+- **HDR and 10-bit video become 8-bit** when re-encoded, without tone mapping: colours can look flat. The report warns.
+- **What is not carried over:** only the first video track; bitmap subtitles (PGS, DVD); attachments and fonts in MKV; cover art when extracting, converting or trimming audio. Audio conversion keeps the first audio track only.
+- **Trim:** *fast* mode cuts at key frames, so the result can start a few seconds early. FLAC is re-encoded (lossless), Vorbis is re-encoded at high quality unless *fast* is chosen; other audio is copied.
+- **Speed and limits:** there is no hardware acceleration. A job stops after `KONVERT_JOB_TIME_LIMIT` (600 s), so long or large videos can fail; we have not measured how long. Uploads are limited to 1 GB.
+- **Security:** only local files and ordinary containers are opened (no HLS, DASH or concat playlists). FFmpeg itself is a large attack surface and runs with container-level isolation only.
+- **No preview** of video or audio in the UI. The fidelity report compares duration, size, frame rate and tracks, not picture quality.
+
 ## Phase 3 (OCR)
 
 - **Tested on computer-drawn pages only.** The tests draw Vietnamese text into clean images. No real scanner output or phone photo is in the test set, so accuracy on real documents is unmeasured. **Handwriting, stamps over text, tables and multi-column layouts are untested.** Always proofread names, numbers and dates.

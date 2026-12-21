@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     tesseract_cmd: str = "tesseract"
     tessdata_dir: str = ""
     ocr_workers: int = Field(2, ge=1, le=16)
+    # Media: FFmpeg executables (names on PATH or full paths).
+    ffmpeg_cmd: str = "ffmpeg"
+    ffprobe_cmd: str = "ffprobe"
 
     rate_limit_per_minute: int = Field(600, ge=1)
     cors_origins: str = ""

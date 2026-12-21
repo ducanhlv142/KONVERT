@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, CAD, media, ebooks — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KolfCOde ecosystem. **Status: Phase 3 (OCR).** See `docs/LIMITATIONS.md`.
+Part of the KolfCOde ecosystem. **Status: Phase 4 (Media).** See `docs/LIMITATIONS.md`.
 
 ## Run
 
@@ -19,13 +19,15 @@ Open http://localhost:3000, drop a PDF, pick an operation, run, download.
 
 **OCR (Vietnamese + English):** scanned PDF → searchable PDF (the scan itself is kept untouched), photos/scans → searchable PDF, PDF/image → TXT, with a confidence report per page.
 
+**Video and audio:** convert (MP4, MKV, WebM, MOV; MP3, M4A, WAV, FLAC, OGG, Opus), extract sound, trim, compress/resize, video → GIF.
+
 **PDF tools:** merge · split · rotate · reorder/delete pages (thumbnail grid) · extract · compress (lossless or lossy) · password · watermark · page numbers · stamp image · images ↔ PDF.
 
 ## Develop without Docker
 
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22, pnpm and a Redis on localhost.
 OCR needs Tesseract 5 with the `vie`, `eng` and `osd` models (set `KONVERT_TESSERACT_CMD` and
-`KONVERT_TESSDATA_DIR` if they are not in the default place); Office conversion needs LibreOffice.
+`KONVERT_TESSDATA_DIR` if they are not in the default place); Office conversion needs LibreOffice, media needs FFmpeg.
 
 ```bash
 uv sync && pnpm install

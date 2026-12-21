@@ -53,6 +53,9 @@ _EXT_MIME = {
     "docm": "application/vnd.ms-word.document.macroenabled.12",
     "odt": "application/vnd.oasis.opendocument.text", "heic": "image/heic", "webp": "image/webp",
     "mp4": "video/mp4", "mov": "video/quicktime", "wav": "audio/x-wav",
+    "m4a": "audio/mp4", "mkv": "video/x-matroska", "webm": "video/webm",
+    "avi": "video/x-msvideo", "mp3": "audio/mpeg", "aac": "audio/aac",
+    "ogg": "audio/ogg", "opus": "audio/ogg", "oga": "audio/ogg", "m4v": "video/mp4", "flac": "audio/flac",
 }  # fmt: skip
 
 
@@ -64,6 +67,10 @@ class Detected:
     extension_mismatch: bool = False
 
 
+# Extensions that legitimately share the magic bytes of a more general format.
+_SAME_CONTAINER = {"mp4": ("m4a", "m4v", "mov"), "m4a": ("mp4",), "ogg": ("opus", "oga")}
+
+
 def detect(path: Path, claimed_name: str | None = None) -> Detected:
     """Identify `path`. `claimed_name` (the user's filename) only informs the fallback."""
     claimed_ext = (claimed_name or path.name).rpartition(".")[2].lower()
@@ -73,6 +80,8 @@ def detect(path: Path, claimed_name: str | None = None) -> Detected:
     found = _from_magic(head, path)
     if found is not None and found[0] == "ole" and claimed_ext in ("doc", "xls", "ppt"):
         found = (claimed_ext, _EXT_MIME[claimed_ext])  # legacy Office shares one container magic
+    if found is not None and claimed_ext in _SAME_CONTAINER.get(found[0], ()):
+        found = (claimed_ext, _EXT_MIME.get(claimed_ext, found[1]))
     if found is not None:
         ext, mime = found
         same = claimed_ext == ext or (ext == "jpg" and claimed_ext == "jpeg")
@@ -104,11 +113,25 @@ def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
             return "avif", "image/avif"
         if brand in (b"heic", b"heix", b"mif1", b"heim", b"hevc", b"hevx", b"msf1"):
             return "heic", "image/heic"
+        if brand in (b"M4A ", b"M4B "):
+            return "m4a", "audio/mp4"
+        if brand == b"qt  ":
+            return "mov", "video/quicktime"
         return "mp4", "video/mp4"
     if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
         return "webp", "image/webp"
     if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
         return "wav", "audio/x-wav"
+    if head[:4] == b"RIFF" and head[8:12] == b"AVI ":
+        return "avi", "video/x-msvideo"
+    if head[:4] == b"\x1a\x45\xdf\xa3":  # EBML: the doctype tells WebM from Matroska
+        webm = b"webm" in head[:64]
+        return ("webm", "video/webm") if webm else ("mkv", "video/x-matroska")
+    # MPEG audio frames without an ID3 tag (MP3, then AAC in ADTS).
+    if head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return "mp3", "audio/mpeg"
+    if head[:2] in (b"\xff\xf1", b"\xff\xf9"):
+        return "aac", "audio/aac"
     if head[:4] == b"PK\x03\x04":
         return _zip_kind(path)
     for magic, offset, ext, mime in _MAGIC:

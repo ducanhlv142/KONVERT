@@ -57,6 +57,10 @@ An operation with `per_file = True` takes one input and is repeated by the pipel
 | `core/adapters/imaging.py` | Pillow, pillow-heif | open (size cap, orientation), save per format, lossless JPEG metadata strip |
 | `core/adapters/scan.py` | OpenCV | page detection, perspective flattening, skew estimation |
 
+## Media (Phase 4)
+
+`core/adapters/ffmpeg.py` wraps `ffprobe` and `ffmpeg`: protocol and demuxer whitelists on every input, a kill timer at the job time limit, progress from `-progress`. `plugins/media/` decides per stream whether it can be copied into the target container or must be re-encoded.
+
 ## OCR (Phase 3)
 
 `core/adapters/tesseract.py` runs one Tesseract process per page and gets, in one pass, a text-only PDF page (invisible GlyphLessFont text), per-word confidences (TSV) and plain text. `plugins/ocr/engine.py` renders pages with PyMuPDF (main thread), recognises them in a small thread pool (`KONVERT_OCR_WORKERS`), and lays each text layer over the original page with `show_pdf_page`. The page's own images and drawings are never re-encoded; orientation fixes are applied through `/Rotate` only. Pages with visible text are never OCR'd; `redo` mode strips an old invisible layer (redaction that removes text only) before OCR.

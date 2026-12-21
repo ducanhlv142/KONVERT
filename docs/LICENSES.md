@@ -15,6 +15,7 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 | Tesseract 5 + `vie`, `eng`, `osd` models | OCR (Phase 3) | Apache-2.0 | Run as a separate process per page, worker image only (Debian packages; models come from tessdata_fast). |
 | Fonts: Liberation 2, Carlito, DejaVu | Office rendering, watermarks | OFL-1.1 / Bitstream Vera-derived | Installed from Debian packages in the images. |
 | ODA File Converter | DWG ↔ DXF | Proprietary, free with restrictions | Cannot be redistributed in an image; the user downloads it. LibreDWG (GPL-3.0) is the fallback. |
-| Pandoc, Calibre, FFmpeg, ezdxf | Various | MPL/GPL/LGPL/Apache/MIT mixes | Invoked as separate processes where possible. Check FFmpeg build flags (GPL vs LGPL). |
+| FFmpeg (Debian package, with x264, x265, libvpx, LAME, Opus) | Media (Phase 4) | GPL-2.0-or-later as built by Debian | Separate process, worker image only. Redistributing the image carries GPL obligations. |
+| Pandoc, Calibre, ezdxf | Various | MPL/GPL/LGPL/Apache/MIT mixes | Invoked as separate processes where possible. |
 
 Fine for personal use and self-hosting. Re-check before shipping a product.

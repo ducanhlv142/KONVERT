@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — Phase 4: Media
+
+- Operations: `media.convert_video` (MP4, MKV, WebM, MOV; streams copied when possible), `media.convert_audio` (MP3, M4A, WAV, FLAC, OGG, Opus; also extracts sound from video), `media.trim`, `media.compress` (with downscaling; never returns a bigger file), `media.to_gif`.
+- `core/adapters/ffmpeg.py`: local files and real containers only, time limit, progress.
+- Detection: MKV, WebM, AVI, M4A, MOV, MP3 and AAC without tags; usual extensions that share a container are no longer reported as mismatched.
+- Fidelity report: duration, picture size, frame rate, tracks, channel down-mix, lost 10-bit/HDR.
+- FFmpeg added to the `worker` image (not built yet) and to CI. New settings `KONVERT_FFMPEG_CMD`, `KONVERT_FFPROBE_CMD`.
+
 ## 0.4.0 — Phase 3: OCR
 
 - Operations: `ocr.pdf` (scan → searchable PDF; the page pictures are not re-encoded), `ocr.images_to_pdf` (photos/scans → searchable PDF), `ocr.to_text` (PDF/image → TXT, NFC). Languages `vie`, `eng`, `vie+eng`.
