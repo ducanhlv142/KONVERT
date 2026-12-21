@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Debug plugins are now off by default in `docker-compose.yml` and `.env.example`.
+- CI installs LibreOffice, so the Office tests run there.
 - Web: "by KUVKO" footer with the official KUVKO symbol (brand v1.0.0, `apps/web/public/brand/`) and the KUVKO colour variables. KONVERT keeps its own name and favicon.
 
 ## 0.5.0 — Phase 4: Media

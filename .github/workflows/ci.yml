@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-vie tesseract-ocr-osd ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-vie tesseract-ocr-osd ffmpeg libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-liberation2 fonts-crosextra-carlito fonts-dejavu-core
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -42,6 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up -d --build --wait
+        env:
+          KONVERT_ENABLE_DEBUG_PLUGINS: "true" # the smoke test uses _debug.echo
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }

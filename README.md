@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, CAD, media, ebooks — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KolfCOde ecosystem. **Status: Phase 4 (Media).** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: Phase 4 (Media).** See `docs/LIMITATIONS.md`.
 
 ## Run
 
