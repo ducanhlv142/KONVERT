@@ -532,3 +532,34 @@ def page_texts(path: Path, indexes: list[int]) -> list[str]:
     """NFC text of the given pages (used to verify an OCR text layer can be extracted)."""
     with open_doc(path) as doc:
         return [unicodedata.normalize("NFC", doc[i].get_text()) for i in indexes]
+
+
+def place_centre(
+    pdf: bytes, *, paper: tuple[float, float], centre: tuple[float, float], scale: float
+) -> bytes:
+    """New one-page PDF of size `paper` (points): page 1 of `pdf`, scaled by `scale` and moved so
+    that its point `centre` lands in the middle. Stays vector."""
+    source = pymupdf.open("pdf", pdf)
+    out = pymupdf.open()
+    page = out.new_page(width=paper[0], height=paper[1])
+    x0 = paper[0] / 2 - centre[0] * scale
+    y0 = paper[1] / 2 - centre[1] * scale
+    size = source[0].rect
+    target = pymupdf.Rect(x0, y0, x0 + size.width * scale, y0 + size.height * scale)
+    page.show_pdf_page(target, source, 0)
+    return bytes(out.tobytes(garbage=3, deflate=True))
+
+
+def first_page_size(pdf: bytes) -> tuple[float, float]:
+    rect = pymupdf.open("pdf", pdf)[0].rect
+    return rect.width, rect.height
+
+
+def first_page_png(pdf: bytes, target: Path, dpi: int) -> None:
+    pix = pymupdf.open("pdf", pdf)[0].get_pixmap(dpi=dpi, alpha=False)
+    pix.set_dpi(dpi, dpi)
+    pix.save(target)
+
+
+def first_page_svg(pdf: bytes) -> str:
+    return str(pymupdf.open("pdf", pdf)[0].get_svg_image(text_as_path=True))

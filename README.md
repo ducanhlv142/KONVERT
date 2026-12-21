@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, CAD, media, ebooks — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: Phase 4 (Media).** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: CAD (DXF), v0.6.0.** See `docs/LIMITATIONS.md`.
 
 ## Run
 
@@ -27,7 +27,7 @@ Open http://localhost:3000, drop a PDF, pick an operation, run, download.
 
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22, pnpm and a Redis on localhost.
 OCR needs Tesseract 5 with the `vie`, `eng` and `osd` models (set `KONVERT_TESSERACT_CMD` and
-`KONVERT_TESSDATA_DIR` if they are not in the default place); Office conversion needs LibreOffice, media needs FFmpeg.
+`KONVERT_TESSDATA_DIR` if they are not in the default place); Office conversion needs LibreOffice, media needs FFmpeg; CAD (DXF) needs no extra program.
 
 ```bash
 uv sync && pnpm install

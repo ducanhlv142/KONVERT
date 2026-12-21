@@ -2,6 +2,17 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## CAD (DXF)
+
+- **DXF only.** DWG is not supported (it needs the ODA File Converter or similar).
+- **Model space only.** Paper space layouts, title blocks drawn there, viewports and plot styles (CTB/STB) are ignored.
+- **The scale is exact for the geometry** (measured to 0.02 mm in the tests), but line weights and text are not checked against AutoCAD. Nothing has been compared with AutoCAD output at all.
+- **Fonts:** SHX fonts are replaced by system fonts, so text width and position of text can differ. Characters no font covers (for example Chinese in our manual test) become boxes and are reported. **TCVN3 and VNI text is not converted** and is only warned about.
+- **Text in the PDF is drawn as outlines:** it cannot be selected or searched.
+- **Hatches follow the boundary stored in the file.** In a public sample, two non-associative hatches did not line up with the curves drawn next to them because the stored boundaries differ; we kept the file's data and give no warning.
+- **Pictures** (IMAGE entities) are empty frames on purpose; xrefs are not loaded.
+- Tested on generated drawings and two small public samples; no real architectural or mechanical drawing set yet. Very large drawings are limited only by the job time limit.
+
 ## Phase 4 (Media)
 
 - **Tested on generated clips only** (test pattern and sine tone). Real phone, camera and screen-recorder files (variable frame rate, HDR, unusual codecs) are not in the test set.

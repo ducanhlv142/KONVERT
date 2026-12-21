@@ -23,6 +23,7 @@ dependencies = [
   "pillow-heif>=1.9.0",
   "opencv-python-headless>=5.1.0.95",
   "numpy>=2.5.5",
+  "ezdxf>=1.4.5",
 ]
 
 [dependency-groups]

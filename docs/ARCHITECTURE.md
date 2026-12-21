@@ -57,6 +57,10 @@ An operation with `per_file = True` takes one input and is repeated by the pipel
 | `core/adapters/imaging.py` | Pillow, pillow-heif | open (size cap, orientation), save per format, lossless JPEG metadata strip |
 | `core/adapters/scan.py` | OpenCV | page detection, perspective flattening, skew estimation |
 
+## CAD
+
+`plugins/cad/render.py` draws the DXF model space with ezdxf, then places that vector page on paper of the exact size (ezdxf truncates page sizes to whole points). PNG and SVG are made from the same PDF, so one set of measurements covers all three.
+
 ## Media (Phase 4)
 
 `core/adapters/ffmpeg.py` wraps `ffprobe` and `ffmpeg`: protocol and demuxer whitelists on every input, a kill timer at the job time limit, progress from `-progress`. `plugins/media/` decides per stream whether it can be copied into the target container or must be re-encoded.

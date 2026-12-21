@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — CAD (DXF)
 
+- Operation `cad.dxf_convert`: DXF model space to PDF (vector), PNG or SVG, fitted to the paper or at a fixed scale (1:1 to 1:1000) on A4-A0 or a page sized to the drawing. Output lengths are measured in the tests.
+- Works around an ezdxf rounding that made scaled pages up to about 0.1 % short.
+- Refuses to crop; asks for the unit when the file has none; never opens image files named in a drawing.
+- Warns about characters without a glyph, TCVN3/VNI fonts, xrefs, paper space layouts and entities that were not drawn.
+- New dependency: `ezdxf` (MIT).
 - OCR warns when a scan is too coarse (under 140 DPI and few pixels) to be read reliably.
 - Debug plugins are now off by default in `docker-compose.yml` and `.env.example`.
 - CI installs LibreOffice, so the Office tests run there.
