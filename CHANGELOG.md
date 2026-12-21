@@ -6,7 +6,7 @@
 - `core/adapters/ffmpeg.py`: local files and real containers only, time limit, progress.
 - Detection: MKV, WebM, AVI, M4A, MOV, MP3 and AAC without tags; usual extensions that share a container are no longer reported as mismatched.
 - Fidelity report: duration, picture size, frame rate, tracks, channel down-mix, lost 10-bit/HDR.
-- FFmpeg added to the `worker` image (not built yet) and to CI. New settings `KONVERT_FFMPEG_CMD`, `KONVERT_FFPROBE_CMD`.
+- FFmpeg added to the `worker` image and to CI. New settings `KONVERT_FFMPEG_CMD`, `KONVERT_FFPROBE_CMD`.
 
 ## 0.4.0 — Phase 3: OCR
 
@@ -15,7 +15,7 @@
 - Options: skip or redo an old invisible OCR layer, auto-rotate, render resolution.
 - Fidelity report: mean confidence, low-confidence and rotated pages, whether the text layer reads back; warnings for tilted pages and for scans skipped because they carry a little real text.
 - Tests compare recognised text with the source and word boxes across rotations and cropped pages. CI installs Tesseract.
-- Docker: Tesseract with Vietnamese model in the `worker` image (not built yet). New settings `KONVERT_TESSERACT_CMD`, `KONVERT_TESSDATA_DIR`, `KONVERT_OCR_WORKERS`.
+- Docker: Tesseract with Vietnamese model in the `worker` image. New settings `KONVERT_TESSERACT_CMD`, `KONVERT_TESSDATA_DIR`, `KONVERT_OCR_WORKERS`.
 - Fixed while building: the OCR text layer was upside down on pages rotated 90/270 degrees and shifted on rotated cropped pages; queued pages kept running after a failure or timeout.
 - Fixed from earlier phases: image stamps were misplaced, or off the page, on rotated pages with an offset CropBox; engine timeouts crashed on Windows; tests needed Linux font paths.
 

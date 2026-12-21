@@ -25,11 +25,11 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Long documents:** a job is stopped after `KONVERT_JOB_TIME_LIMIT` (600 s). We measured about 2 s per A4 page of text with 2 workers on a 12-thread desktop, so very large scans need splitting or a higher limit. All pages are rendered to disk before recognition finishes.
 - **Selection highlighting** follows Tesseract's word boxes with an invisible glyph-less font; some PDF readers highlight slightly off the printed letters.
 - **TXT output** follows Tesseract's reading order; layout is not preserved. Pages are separated by a form feed.
-- **CI** installs Tesseract so the engine tests run, but this change has not been run on GitHub yet.
+- **In Docker** the images build and start in CI (the end-to-end job), but no test runs OCR or media operations inside the containers.
 
 ## Development on Windows
 
-- Docker was not available, so **the images (including the new Tesseract packages) were not built or run**.
+- Docker was not available locally; images are built only in CI.
 - LibreOffice was not installed: **the Office tests were skipped** for this release (Office code is unchanged apart from the timeout kill on Windows, which has no test).
 - The API tests sometimes hang (about 1 run in 15) while closing the asyncio event loop at teardown on Windows with Python 3.14. The previous release hangs the same way. Not investigated further; CI runs on Linux.
 - `next build` fails at the `standalone` output step without Developer Mode (symlinks are not permitted). Type check, lint and unit tests pass.
@@ -68,4 +68,4 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - No user accounts. Ownership is an anonymous cookie: clearing cookies loses access to files until the TTL deletes them. Do not expose the service to untrusted users without adding auth.
 - SQLite is shared by API and worker through a volume (WAL mode). Fine for one host; use PostgreSQL for anything bigger.
 - Behind a reverse proxy, disable response buffering for `/api/jobs/*/events` (we send `X-Accel-Buffering: no`; other proxies may need their own setting).
-- The Docker setup has been written and validated (`docker compose config`, a clean install of the image's Python layout) but the images were not built in the environment where Phase 0 was authored. First `docker compose up --build` on a real host is the real test.
+- The Docker images are built and smoke-tested in CI; they have not been run on a real host by hand.
