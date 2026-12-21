@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Web: "by KUVKO" footer with the official KUVKO symbol (brand v1.0.0, `apps/web/public/brand/`) and the KUVKO colour variables. KONVERT keeps its own name and favicon.
+
 ## 0.5.0 — Phase 4: Media
 
 - Operations: `media.convert_video` (MP4, MKV, WebM, MOV; streams copied when possible), `media.convert_audio` (MP3, M4A, WAV, FLAC, OGG, Opus; also extracts sound from video), `media.trim`, `media.compress` (with downscaling; never returns a bigger file), `media.to_gif`.
