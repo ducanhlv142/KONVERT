@@ -104,7 +104,8 @@ def test_legacy_vietnamese_fonts_are_reported(tmp_path: Path) -> None:
     doc.styles.add("TCVN", font=".VnArial.ttf")
     doc.modelspace().add_line((0, 0), (100, 100))
     doc.saveas(tmp_path / "a.dxf")
-    _, report = run("cad.dxf_convert", [tmp_path / "a.dxf"], {}, tmp_path)
+    params = {"convert_vietnamese_fonts": False}
+    _, report = run("cad.dxf_convert", [tmp_path / "a.dxf"], params, tmp_path)
     assert not report.ok and any("TCVN3" in w for w in report.warnings)
 
 

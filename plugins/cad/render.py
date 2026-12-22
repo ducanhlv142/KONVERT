@@ -24,6 +24,7 @@ from ezdxf.lldxf.const import DXFError
 
 from core.adapters import mupdf
 from core.errors import OperationFailed, ValidationFailed
+from plugins.cad import legacy_vn
 
 MM_TO_PT = 72.0 / 25.4
 MARGIN_MM = 10.0
@@ -31,7 +32,6 @@ MAX_PAGE_MM = 5000.0  # PDF viewers stop at 14400 pt (5080 mm)
 PAPERS = {"A4": (210, 297), "A3": (297, 420), "A2": (420, 594), "A1": (594, 841), "A0": (841, 1189)}
 UNIT_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "inch": 25.4, "feet": 304.8}
 _INSUNITS = {1: "inch", 2: "feet", 4: "mm", 5: "cm", 6: "m"}
-_LEGACY_VIETNAMESE = (".vn", "vni-", "vni_")  # TCVN3 and VNI fonts need their own encoding
 
 
 @dataclass
@@ -83,14 +83,35 @@ def load(path: Path) -> Any:
     return doc
 
 
-def _document_warnings(doc: Any) -> list[str]:
-    warnings: list[str] = []
-    fonts = [(s.dxf.font or "").lower() for s in doc.styles]
-    if any(f.startswith(_LEGACY_VIETNAMESE) for f in fonts):
-        warnings.append(
-            "The drawing uses TCVN3 or VNI Vietnamese fonts. Their text is not converted to "
-            "Unicode and is probably unreadable in the result."
+def _legacy_warnings(doc: Any, done: legacy_vn.Conversion | None) -> list[str]:
+    """What the reader must know about TCVN3 / VNI text (`done` is None when conversion is off)."""
+    if done is None:
+        if any(legacy_vn.font_kind(s.dxf.font or "") for s in doc.styles):
+            return [
+                "The drawing uses TCVN3 or VNI Vietnamese fonts and conversion is off, so its "
+                "Vietnamese text is probably unreadable in the result."
+            ]
+        return []
+    out: list[str] = []
+    if done.converted:
+        note = (
+            f"Converted {done.converted} text(s) from TCVN3 or VNI fonts to Unicode; "
+            "check the Vietnamese text against the original."
         )
+        if done.capitals_by_name:
+            note += " Capital letters were read from font names ending in H."
+        out.append(note)
+    if done.kept:
+        out.append(
+            f"{done.kept} text(s) in TCVN3 or VNI fonts could not be converted and are drawn "
+            "as stored."
+        )
+    return out
+
+
+def _document_warnings(doc: Any, done: legacy_vn.Conversion | None) -> list[str]:
+    warnings = _legacy_warnings(doc, done)
+    fonts = [(s.dxf.font or "").lower() for s in doc.styles]
     if any(f.endswith(".shx") or f == "txt" for f in fonts):
         warnings.append("AutoCAD SHX fonts were replaced, so text widths can differ.")
     if any(b.block is not None and b.block.dxf.flags & 4 for b in doc.blocks):
@@ -101,12 +122,19 @@ def _document_warnings(doc: Any) -> list[str]:
 
 
 def render(
-    path: Path, *, paper: str, scale: str, units: str = "auto", monochrome: bool = False
+    path: Path,
+    *,
+    paper: str,
+    scale: str,
+    units: str = "auto",
+    monochrome: bool = False,
+    convert_legacy_vietnamese: bool = True,
 ) -> Rendered:
     """`scale` is "fit" or "1:N"; `paper` is a key of PAPERS or "auto" (sized to the drawing)."""
     if scale == "fit" and paper == "auto":
         raise ValidationFailed("Choose a paper size, or a fixed scale for automatic paper size.")
     doc = load(path)
+    legacy = legacy_vn.convert_document(doc) if convert_legacy_vietnamese else None
     unit_name = _INSUNITS.get(doc.header.get("$INSUNITS", 0)) if units == "auto" else units
     if scale != "fit" and unit_name is None:
         raise ValidationFailed(
@@ -161,7 +189,7 @@ def render(
         )
 
     pdf = _exact_page(backend, mm_per_unit, width, height, page_w, page_h)
-    warnings = _document_warnings(doc)
+    warnings = _document_warnings(doc, legacy)
     if missing:
         sample = "".join(sorted(missing)[:8])
         warnings.append(

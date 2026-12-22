@@ -32,6 +32,11 @@ class DxfParams(BaseModel):
         "auto", title="Drawing unit", description="auto = the unit stored in the file."
     )
     monochrome: bool = Field(False, title="Black lines only")
+    convert_vietnamese_fonts: bool = Field(
+        True,
+        title="Convert old Vietnamese fonts",
+        description="Read text in TCVN3 / VNI fonts (.VnArial, VNI-Times ...) as Unicode.",
+    )
     dpi: Literal["150", "200", "300", "600"] = Field("200", title="PNG resolution (DPI)")
 
 
@@ -50,7 +55,12 @@ class DxfConvert(BaseOperation):
         p = DxfParams.model_validate(params)
         ctx.progress(0.05, "Drawing")
         result = render.render(
-            inputs[0], paper=p.paper, scale=p.scale, units=p.units, monochrome=p.monochrome
+            inputs[0],
+            paper=p.paper,
+            scale=p.scale,
+            units=p.units,
+            monochrome=p.monochrome,
+            convert_legacy_vietnamese=p.convert_vietnamese_fonts,
         )
         out = ctx.output_dir / f"{inputs[0].stem or 'drawing'}.{p.target}"
         ctx.progress(0.8, "Writing")
@@ -81,5 +91,6 @@ class DxfConvert(BaseOperation):
             "paper_mm": [round(v, 1) for v in result.paper_mm],
             "drawing_on_paper_mm": [round(v, 2) for v in result.content_mm],
         }
-        blocking = [w for w in warnings if not w.startswith(("Fitted", "AutoCAD SHX"))]
+        quiet = ("Fitted", "AutoCAD SHX", "Converted ")
+        blocking = [w for w in warnings if not w.startswith(quiet)]
         return FidelityReport(ok=not blocking, warnings=warnings, details=details)

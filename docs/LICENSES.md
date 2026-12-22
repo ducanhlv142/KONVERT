@@ -4,6 +4,7 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 
 | Engine | Planned use | License | Note |
 |---|---|---|---|
+| UniKey (`ukengine/data.cpp`) | Source of the TCVN3 / VNI-Windows code values in `plugins/cad/legacy_vn_tables.py` | GPL-2.0-or-later | No UniKey code is included or run; the table was generated from its byte values into a different form. Whether that needs GPL terms is a legal question that has not been reviewed: check before a closed-source release, or rebuild the table from the TCVN 5712 / VNI documentation. |
 | Ghostscript | PDF/A (Phase 6) | AGPL-3.0 (commercial available) | Separate process, worker image only. Not used for ordinary PDF compression since Phase 1 (it broke Vietnamese text there); PDF/A output is checked for text loss. Network use of an AGPL program may carry source-offer duties: review before a hosted offering. |
 | veraPDF | PDF/A validation | GPL-3.0 or MPL-2.0 (dual) | Separate process, worker image only, checksum-pinned installer. Needs Java (OpenJDK, GPL-2.0 with Classpath exception). |
 | pikepdf / qpdf | Merge, split, encrypt, lossless compress | MPL-2.0 / Apache-2.0 | In use since Phase 1. |

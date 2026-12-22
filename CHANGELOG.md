@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- CAD: text in old Vietnamese fonts (TCVN3 `.Vn*`, VNI-Windows) is converted to Unicode before drawing (option "Convert old Vietnamese fonts", on by default). Test: converted text draws pixel-identical to real Unicode text.
+
 ## 0.10.0 — Hardening
 
 - Previews (PDF page thumbnails, picture and SVG previews) are now rendered in a **separate child process** with a time limit and, on Linux, memory and CPU limits (`KONVERT_PREVIEW_TIMEOUT`, `KONVERT_PREVIEW_MEMORY_MB`). A hostile file can no longer hang or exhaust the API process through the renderer. Error messages never contain server paths.
