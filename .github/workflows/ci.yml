@@ -62,11 +62,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv export --frozen --no-hashes --no-emit-project -o requirements.txt && uvx pip-audit -r requirements.txt --disable-pip --no-deps
+      - name: Python dependencies (findings are printed as annotations)
+        run: |
+          uv export --frozen --no-hashes --no-emit-project -o requirements.txt
+          uvx pip-audit -r requirements.txt --disable-pip --no-deps > pip-audit.log 2>&1 || {
+            grep -vE '^\s*$' pip-audit.log | tail -25 | cut -c1-250 | while IFS= read -r l; do echo "::warning::$l"; done
+            exit 1
+          }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
-      - run: pnpm audit --prod
+      - name: JavaScript dependencies (findings are printed as annotations)
+        if: always()
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm audit --prod > pnpm-audit.log 2>&1 || {
+            grep -vE '^\s*$' pnpm-audit.log | tail -25 | cut -c1-250 | while IFS= read -r l; do echo "::warning::$l"; done
+            exit 1
+          }
 
   e2e:
     runs-on: ubuntu-latest
