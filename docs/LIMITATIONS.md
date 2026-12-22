@@ -2,6 +2,16 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## Local AI (background removal)
+
+- **Measured on three public photos and one generated test picture.** A red apple and a cat lying on straw were cut out cleanly (both models, shadows on the ground also removed). A blurred close-up of a cat was not: `quality` removed a paw held in the blurred foreground and part of the fur edge; `fast` kept some of the blue background and made fur semi-transparent, so a green fill showed through. Expect this on out-of-focus foregrounds, glass, smoke, hair against similar colours and several overlapping subjects. Always look at the result.
+- **One subject is assumed.** The model picks what looks like the most salient object; it cannot be told which one to keep.
+- **Soft edges.** The mask is a 320×320 prediction scaled up, so edges are soft rather than pixel-exact, and the subject's colours are not cleaned of the old background (a faint halo is possible on a different background).
+- **The report cannot judge quality.** It only warns when under 1 % or over 97 % of the picture is kept.
+- **CPU only**, about 1-2 s for a 1 MP picture on a desktop (quality model); large photos are slower. No GPU path.
+- **Models are installed by an administrator**, never fetched during a job. Without them the operation fails with a message saying so. The Docker `worker` has no internet; use the `models` helper service once.
+- **Not done in this phase:** other AI operations (upscaling, translation, summaries, document Q&A). They need either large models or an external service and would send files out, so they were left out on purpose.
+
 ## Ebooks
 
 - **Tested on generated books and one real public book** (Truyện Kiều from Wikisource, 4.4 MB EPUB, Vietnamese): all six target formats kept 99.6 % or more of the words and the title and author. No Kindle-store book, comic or fixed-layout book was tried.
@@ -59,7 +69,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 
 ## Phase 2 (Office and images)
 
-- **Background removal is not included.** It needs an ML model download (U²-Net/rembg-class) that we do not ship or fetch silently. It comes with the AI phase, behind an adapter, with the model licence documented.
+- **Background removal** is in the AI section below.
 - **PDF → DOCX** uses pdf2docx. Text, fonts, images and ruled tables are rebuilt; **borderless tables, multi-column magazine layouts and complex vector art are not rebuilt faithfully**, and a scanned PDF has no text layer to convert (the job warns "run OCR first" instead of returning an empty document). Always check the result; the fidelity report only counts what it can measure.
 - **Office → PDF fonts.** LibreOffice substitutes fonts it does not have. Arial, Times New Roman, Courier New and Calibri map to metric-compatible fonts (Liberation, Carlito). Cambria's metric twin Caladea has no Vietnamese glyphs for many tone-marked letters (words were split letter by letter), so the conversion profile maps Cambria to Liberation Serif. Documents in other proprietary fonts (e.g. Segoe UI, Be Vietnam Pro) fall back to DejaVu/Liberation: line breaks and page counts can differ from Word. Embed the fonts in the source file or add them to the worker image. The fidelity report compares words of the source with the PDF text and warns above 5 % missing.
 - **Macros** are disabled in the LibreOffice profile (`MacroSecurityLevel` very high, links never updated) and each job runs in a fresh profile in its own process group with a timeout. This is configuration, not a sandbox, and we have no end-to-end test with a malicious macro document (an earlier attempt could not make the control macro fire, so it proved nothing and was removed).

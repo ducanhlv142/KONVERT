@@ -11,6 +11,8 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 | pdf2docx | PDF → DOCX | GPL-3.0 | Used as a library. Fine for self-hosting; a hosted or redistributed product must comply with the GPL or swap this engine (it sits behind `plugins/pdf/export.py`). |
 | Pillow, pillow-heif (libheif, libde265, x265 in the wheels) | Image conversion, HEIC/AVIF | HPND / BSD-3 / LGPL-3.0; bundled x265 is GPL-2.0 | The HEIC encoder wheel contents decide the obligations: re-check when redistributing. |
 | OpenCV (headless), NumPy | Document straightening | Apache-2.0 / BSD | Wheels bundle LGPL FFmpeg parts not used by KONVERT. |
+| ONNX Runtime (with protobuf, flatbuffers) | Running AI models | MIT / BSD-3 | Python package. |
+| U²-Net model files (`u2net.onnx`, `u2netp.onnx`) | Background removal | Apache-2.0 | Not in the repository or the image; installed by an administrator. Originally from the U²-Net authors; the ONNX files come from the rembg project's release page. |
 | ezdxf (with fontTools, pyparsing) | DXF reading and drawing | MIT | Python packages. |
 | python-docx, openpyxl, python-pptx | Reading Office files (fidelity checks) | MIT | |
 | Tesseract 5 + `vie`, `eng`, `osd` models | OCR (Phase 3) | Apache-2.0 | Run as a separate process per page, worker image only (Debian packages; models come from tessdata_fast). |

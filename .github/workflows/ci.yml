@@ -24,10 +24,18 @@ jobs:
           echo "8cb01c687bb34322bbd52e8f159ef91132cba729030f047ffcb4a9cc8b2f35e4  pandoc.deb" | sha256sum -c -
           sudo apt-get install -y ./pandoc.deb
       - run: uv sync --frozen
+      - uses: actions/cache@v4
+        with:
+          path: /home/runner/models
+          key: u2net-309c8469-8d10d2f3
+      - name: Install the AI models (checksum-pinned downloads, cached)
+        run: KONVERT_MODELS_DIR=/home/runner/models uv run python -m core.adapters.matting --download
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy core apps worker plugins
       - run: set -o pipefail; uv run pytest -q -rf --tb=short 2>&1 | tee pytest.log
+        env:
+          KONVERT_MODELS_DIR: /home/runner/models
       - if: failure()
         run: grep -E '^(FAILED|ERROR|E  )' pytest.log | head -25 | while IFS= read -r l; do echo "::error::$l"; done
 

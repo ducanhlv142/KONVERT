@@ -57,6 +57,10 @@ An operation with `per_file = True` takes one input and is repeated by the pipel
 | `core/adapters/imaging.py` | Pillow, pillow-heif | open (size cap, orientation), save per format, lossless JPEG metadata strip |
 | `core/adapters/scan.py` | OpenCV | page detection, perspective flattening, skew estimation |
 
+## Local AI
+
+`core/adapters/matting.py` wraps ONNX Runtime and U²-Net behind `alpha(image, model)`; `plugins/image/background.py` is the operation. Model files live in `KONVERT_MODELS_DIR`, are checked against pinned SHA-256 values on every use and are installed only by an explicit command. The worker container has no internet and mounts the models volume read-only.
+
 ## Ebooks
 
 `core/adapters/calibre.py` runs `ebook-convert` / `ebook-meta` in a per-job settings folder; `core/adapters/pandoc.py` runs `pandoc --sandbox`, and Markdown/HTML go through a cleaned JSON syntax tree first. `core/adapters/proc.py` is the shared "run with a time limit and kill the whole process tree" helper. `plugins/ebook/common.py` reads the words of every format so each operation can compare input and output.

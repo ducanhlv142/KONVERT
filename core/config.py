@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     # Ebooks: Calibre's ebook-convert and Pandoc (names on PATH or full paths).
     calibre_cmd: str = "ebook-convert"
     pandoc_cmd: str = "pandoc"
+    # AI models (ONNX files such as U²-Net) are installed here by an administrator, never fetched silently.
+    models_dir: str = ""
 
     rate_limit_per_minute: int = Field(600, ge=1)
     cors_origins: str = ""

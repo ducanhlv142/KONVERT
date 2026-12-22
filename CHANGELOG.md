@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 — Local AI: background removal
+
+- `image.remove_background`: cuts the subject out of a picture with U²-Net running on the server through ONNX Runtime (nothing is sent anywhere). Transparent PNG or a colour behind the subject; the subject's own pixels are left untouched.
+- Two models: `quality` (176 MB) and `fast` (5 MB). They are **not** downloaded silently: an administrator installs them with `python -m core.adapters.matting --download` (SHA-256 pinned, discarded on mismatch). Docker: `docker compose --profile tools run --rm models`.
+- The report warns when almost nothing or almost everything was kept.
+- New setting `KONVERT_MODELS_DIR`. CI installs the models (cached) and runs the tests against them.
+
 ## 0.7.0 — Ebooks
 
 - `ebook.convert` (Calibre): EPUB, MOBI, AZW3, FB2, DOCX and TXT to EPUB, MOBI, AZW3, FB2, DOCX, TXT or PDF. The result is compared word by word with the original and the title is checked.

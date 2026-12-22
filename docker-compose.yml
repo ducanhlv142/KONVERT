@@ -19,6 +19,7 @@ x-python-env: &python-env
   KONVERT_TESSDATA_DIR: ${KONVERT_TESSDATA_DIR:-}
   KONVERT_OCR_WORKERS: ${KONVERT_OCR_WORKERS:-2}
   KONVERT_MAX_IMAGE_PIXELS: ${KONVERT_MAX_IMAGE_PIXELS:-100000000}
+  KONVERT_MODELS_DIR: /models
 
 x-hardening: &hardening
   cap_drop: [ALL]
@@ -60,7 +61,7 @@ services:
     environment:
       <<: *python-env
       HOME: /tmp  # LibreOffice wants a writable home; /tmp is a tmpfs and is empty after a restart
-    volumes: [data:/data]
+    volumes: ["data:/data", "models:/models:ro"]
     networks: [backend]
     depends_on:
       api: { condition: service_healthy }
@@ -99,9 +100,22 @@ services:
     tmpfs: ["/tmp", "/repo/apps/web/.next/cache"]
     restart: unless-stopped
 
+  # One-off: `docker compose --profile tools run --rm models` installs the AI model files (about 180 MB)
+  # into the `models` volume. It is the only service besides `web` with internet access, and it only
+  # downloads files whose SHA-256 is pinned in the code.
+  models:
+    profiles: ["tools"]
+    build: { context: ., dockerfile: docker/python.Dockerfile, target: worker }
+    command: ["python", "-m", "core.adapters.matting", "--download"]
+    environment: *python-env
+    volumes: ["models:/models"]
+    networks: [edge]
+    <<: *hardening
+
 networks:
   backend: { internal: true }
   edge: {}
 
 volumes:
   data: {}
+  models: {}

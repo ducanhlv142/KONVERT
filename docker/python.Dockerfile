@@ -34,7 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-liberation2 fonts-crosextra-carlito fonts-dejavu-core \
         tesseract-ocr tesseract-ocr-vie \
         ffmpeg \
-        calibre curl ca-certificates \
+        calibre curl ca-certificates libgomp1 \
     && rm -rf /var/lib/apt/lists/* && fc-cache -f
 # Pandoc from the official package (same version as tested): Debian's keeps its data files outside
 # the program, and `--sandbox` cannot read them.
@@ -50,7 +50,9 @@ RUN arch="$(dpkg --print-architecture)" \
     && apt-get update && apt-get install -y --no-install-recommends /tmp/pandoc.deb \
     && rm -rf /var/lib/apt/lists/* /tmp/pandoc.deb
 # Both programs must run here, so a missing one fails the build instead of the first job.
-RUN ebook-convert --version && pandoc --version
+RUN ebook-convert --version && pandoc --version && python -c "import onnxruntime"
+# AI model files live in a volume; konvert must own the empty mount point so the volume is writable.
+RUN mkdir /models && chown konvert /models
 USER konvert
 ENV HOME=/tmp
 CMD ["celery", "-A", "worker.celery_app", "worker", "-l", "info", "--concurrency", "2"]

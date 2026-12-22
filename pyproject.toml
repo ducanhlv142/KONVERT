@@ -24,6 +24,7 @@ dependencies = [
   "opencv-python-headless>=5.1.0.95",
   "numpy>=2.5.5",
   "ezdxf>=1.4.5",
+  "onnxruntime>=1.22",
 ]
 
 [dependency-groups]
@@ -63,7 +64,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["apps/api/alembic/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "kombu.*", "pymupdf.*", "fitz.*", "fontTools.*", "pptx.*", "docx.*", "openpyxl.*", "cv2.*", "pdf2docx.*", "pillow_heif.*"]
+module = ["celery.*", "kombu.*", "pymupdf.*", "fitz.*", "fontTools.*", "pptx.*", "docx.*", "openpyxl.*", "cv2.*", "pdf2docx.*", "pillow_heif.*", "onnxruntime.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
