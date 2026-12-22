@@ -4,3 +4,6 @@ onlyBuiltDependencies:
   - esbuild
   - sharp
   - unrs-resolver
+overrides:
+  # next pins postcss 8.4.31, which has two advisories (fixed in 8.5.23)
+  "next>postcss": "^8.5.23"
