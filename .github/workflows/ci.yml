@@ -21,7 +21,9 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy core apps worker plugins
-      - run: uv run pytest -q
+      - run: set -o pipefail; uv run pytest -q -rf --tb=short 2>&1 | tee pytest.log
+      - if: failure()
+        run: grep -E '^(FAILED|ERROR|E  )' pytest.log | head -25 | while IFS= read -r l; do echo "::error::$l"; done
 
   frontend:
     runs-on: ubuntu-latest
