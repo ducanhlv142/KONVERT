@@ -35,7 +35,7 @@ def _run(args: list[str], cwd: Path) -> str:
         first = next((line for line in stderr.splitlines() if line.strip()), "")
         raise OperationFailed(
             "This document could not be converted. It may be damaged or unsupported."
-            + (f" ({first[:120]})" if "Error" in first else "")
+            + (f" ({first[:160]})" if first and "/" not in first and "\\" not in first else "")
         )
     return stdout
 
