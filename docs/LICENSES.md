@@ -4,7 +4,8 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 
 | Engine | Planned use | License | Note |
 |---|---|---|---|
-| Ghostscript | PDF/A (planned, Phase 6) | AGPL-3.0 (commercial available) | Not used since Phase 1: see LIMITATIONS (it broke Vietnamese text). Not installed in the images. |
+| Ghostscript | PDF/A (Phase 6) | AGPL-3.0 (commercial available) | Separate process, worker image only. Not used for ordinary PDF compression since Phase 1 (it broke Vietnamese text there); PDF/A output is checked for text loss. Network use of an AGPL program may carry source-offer duties: review before a hosted offering. |
+| veraPDF | PDF/A validation | GPL-3.0 or MPL-2.0 (dual) | Separate process, worker image only, checksum-pinned installer. Needs Java (OpenJDK, GPL-2.0 with Classpath exception). |
 | pikepdf / qpdf | Merge, split, encrypt, lossless compress | MPL-2.0 / Apache-2.0 | In use since Phase 1. |
 | PyMuPDF | Thumbnails, watermark, page numbers, stamps, image→PDF, lossy compress | AGPL-3.0 | In use since Phase 1; replaceable through `core/adapters/mupdf.py`. |
 | LibreOffice (Writer, Calc, Impress) | Office → PDF / Office ↔ Office | MPL-2.0 (some bundled parts LGPL) | In use since Phase 2, run as a separate process in the worker image only. |

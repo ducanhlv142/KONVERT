@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, CAD, media, ebooks — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: Local AI (background removal), v0.8.0.** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: PDF/A, v0.9.0.** See `docs/LIMITATIONS.md`.
 
 ## Run
 

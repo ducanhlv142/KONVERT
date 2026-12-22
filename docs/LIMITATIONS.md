@@ -2,6 +2,17 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## PDF/A
+
+- **Ghostscript rewrites the whole file.** Pages look the same (a page of an ordinary Vietnamese test PDF differed from the original by under 0.001 % in pixel values), but fonts are re-subset, images may be recompressed, and file size changes (1.5 MB became 1.4 MB for one paper, 0.37 MB stayed 0.37 MB for a scan).
+- **Fonts that were not embedded are replaced by similar ones.** The report names them. Check the look of such files, especially with Vietnamese text.
+- **PDF/A-1b flattens transparency into pictures.** The text on those pages can no longer be selected or searched (the report fails the check and says so); use 2b or 3b.
+- **Text may be read differently afterwards.** Ligatures (fi, fl) become single characters, so searching "figure" may miss them; some monospace fonts (Courier New written by Ghostscript has zero glyph widths) copy with odd spacing in MuPDF though the text is intact. These are warnings, not failures.
+- **Removed on purpose:** JavaScript, and attachments except in 3b (in 3b they are kept, but Ghostscript writes them without the MIME type that PDF/A-3 requires, so veraPDF fails the result and the report says so: a PDF/A-3b with attachments is not produced reliably). Forms and annotations are kept only as far as the standard allows.
+- **Only "b" (basic) conformance.** Level "a" (tagged, accessible) is not produced: Ghostscript does not create the structure tags it needs.
+- **Validated with veraPDF 1.30.4.** If veraPDF is missing on the server, the result is reported as not verified. Other validators may disagree on edge cases.
+- **Tested here on Windows with Ghostscript 10.08.1.** The Docker image and CI use Debian/Ubuntu packages of Ghostscript; the image build was not run locally (no Docker daemon on the development machine).
+
 ## Local AI (background removal)
 
 - **Measured on three public photos and one generated test picture.** A red apple and a cat lying on straw were cut out cleanly (both models, shadows on the ground also removed). A blurred close-up of a cat was not: `quality` removed a paw held in the blurred foreground and part of the fur edge; `fast` kept some of the blue background and made fur semi-transparent, so a green fill showed through. Expect this on out-of-focus foregrounds, glass, smoke, hair against similar colours and several overlapping subjects. Always look at the result.

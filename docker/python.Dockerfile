@@ -35,6 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         tesseract-ocr tesseract-ocr-vie \
         ffmpeg \
         calibre curl ca-certificates libgomp1 \
+        ghostscript default-jre-headless unzip \
     && rm -rf /var/lib/apt/lists/* && fc-cache -f
 # Pandoc from the official package (same version as tested): Debian's keeps its data files outside
 # the program, and `--sandbox` cannot read them.
@@ -49,8 +50,12 @@ RUN arch="$(dpkg --print-architecture)" \
     && echo "${sum}  /tmp/pandoc.deb" | sha256sum -c - \
     && apt-get update && apt-get install -y --no-install-recommends /tmp/pandoc.deb \
     && rm -rf /var/lib/apt/lists/* /tmp/pandoc.deb
-# Both programs must run here, so a missing one fails the build instead of the first job.
-RUN ebook-convert --version && pandoc --version && python -c "import onnxruntime"
+# veraPDF (PDF/A validator, needs Java) from the official installer, checksum-pinned.
+COPY docker/install-verapdf.sh /tmp/install-verapdf.sh
+RUN sh /tmp/install-verapdf.sh /opt/verapdf && rm /tmp/install-verapdf.sh
+# Every program must run here, so a missing one fails the build instead of the first job.
+RUN ebook-convert --version && pandoc --version && gs --version && verapdf --version \
+    && python -c "import onnxruntime"
 # AI model files live in a volume; konvert must own the empty mount point so the volume is writable.
 RUN mkdir /models && chown konvert /models
 USER konvert

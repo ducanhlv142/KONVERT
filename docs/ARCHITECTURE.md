@@ -84,3 +84,7 @@ An operation with `per_file = True` takes one input and is repeated by the pipel
 3. The worker updates the row and publishes progress on Redis; `GET /api/jobs/{id}/events` relays it as SSE (snapshot first, then updates).
 4. `GET /api/jobs/{id}/download`, `DELETE /api/jobs/{id}` (cancels and removes files at once).
 5. Celery beat runs `cleanup_expired` every minute (TTL default 1 hour).
+
+## PDF/A
+
+`core/adapters/ghostscript.py` runs Ghostscript (`-dSAFER`, `-dPDFA=n`, sRGB profile from its own ROM, UTF-16 title in a generated definition file) and also reads text back with `txtwrite`; `core/adapters/verapdf.py` runs veraPDF and parses its XML verdict. `plugins/pdf/archive.py` first removes JavaScript and attachments with pikepdf (`qpdf.strip_for_archive`), converts, then checks: page count, text with two readers, fonts that were not embedded, and the veraPDF verdict. A result that fails any hard check is reported as not ok.

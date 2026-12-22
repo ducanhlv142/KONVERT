@@ -34,6 +34,63 @@ def open_pdf(path: Path, password: str = "") -> pikepdf.Pdf:
     return pdf
 
 
+@dataclass(frozen=True)
+class ArchiveRisks:
+    """Things in a PDF that PDF/A forbids; `strip_for_archive` removes them."""
+
+    attachments: int
+    javascript: bool
+    title: str
+
+
+def _is_js_action(obj: object) -> bool:
+    try:
+        return bool(obj.get("/S") == "/JavaScript")  # type: ignore[attr-defined]
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def strip_for_archive(src: Path, out: Path, keep_attachments: bool) -> ArchiveRisks:
+    """Write a copy of `src` without JavaScript and (unless kept) attached files; report what was removed."""
+    removed_files = 0
+    javascript = False
+    with open_pdf(src) as pdf:
+        title = str(pdf.docinfo.get("/Title", "")).strip() if pdf.docinfo is not None else ""
+        root = pdf.Root
+        if "/OpenAction" in root and _is_js_action(root.OpenAction):
+            del root["/OpenAction"]
+            javascript = True
+        for holder in [root, *pdf.pages]:
+            if "/AA" in holder:
+                del holder["/AA"]
+                javascript = True
+        names = root.get("/Names")
+        if names is not None and "/JavaScript" in names:
+            del names["/JavaScript"]
+            javascript = True
+        for page in pdf.pages:
+            kept = []
+            for annot in page.get("/Annots", []):
+                if annot.get("/Subtype") == "/FileAttachment" and not keep_attachments:
+                    removed_files += 1
+                    continue
+                if "/AA" in annot:
+                    del annot["/AA"]
+                    javascript = True
+                if "/A" in annot and _is_js_action(annot.A):
+                    del annot["/A"]
+                    javascript = True
+                kept.append(annot)
+            if "/Annots" in page:
+                page["/Annots"] = pikepdf.Array(kept)
+        if not keep_attachments:
+            removed_files += len(pdf.attachments)
+            for name in list(pdf.attachments.keys()):
+                del pdf.attachments[name]
+        pdf.save(out)
+    return ArchiveRisks(removed_files, javascript, title)
+
+
 def pdf_info(path: Path) -> PdfInfo:
     """Page count and encryption flag; never raises (used right after upload)."""
     try:

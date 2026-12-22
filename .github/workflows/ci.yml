@@ -16,13 +16,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-vie tesseract-ocr-osd ffmpeg calibre libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-liberation2 fonts-crosextra-carlito fonts-dejavu-core
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-vie tesseract-ocr-osd ffmpeg calibre ghostscript libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-liberation2 fonts-crosextra-carlito fonts-dejavu-core
       # Pandoc from the official package: Debian's keeps its data files outside the program, and
       # `--sandbox` cannot read them ("Could not find data file").
       - run: |
           curl -fsSL -o pandoc.deb https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-1-amd64.deb
           echo "8cb01c687bb34322bbd52e8f159ef91132cba729030f047ffcb4a9cc8b2f35e4  pandoc.deb" | sha256sum -c -
           sudo apt-get install -y ./pandoc.deb
+      # veraPDF validates every PDF/A result (Java is already on the runner).
+      - run: sudo env "PATH=$PATH" sh docker/install-verapdf.sh /opt/verapdf
       - run: uv sync --frozen
       - uses: actions/cache@v4
         with:

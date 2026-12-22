@@ -115,6 +115,25 @@ def extract_text(path: Path, max_pages: int = 5) -> str:
     return " ".join(unicodedata.normalize("NFC", " ".join(parts)).split())
 
 
+def unembedded_fonts(path: Path) -> list[str]:
+    """Names of fonts used in the file whose programs are not stored in it."""
+    doc = open_doc(path)
+    try:
+        names: dict[str, None] = {}
+        for page in doc:
+            for font in page.get_fonts():
+                if font[1] == "n/a":  # no embedded font file
+                    names[str(font[3]).split("+")[-1]] = None
+    finally:
+        doc.close()
+    return list(names)
+
+
+def all_text(path: Path) -> str:
+    """NFC-normalised text of every page, whitespace collapsed."""
+    return extract_text(path, max_pages=get_settings().max_pages)
+
+
 def toc_level1(path: Path) -> list[tuple[str, int]]:
     """Top-level bookmarks as (title, zero-based page)."""
     doc = open_doc(path)
