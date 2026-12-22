@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,8 @@ from typing import Any
 from core.adapters import proc
 from core.config import get_settings
 from core.errors import OperationFailed
+
+_NO_PATH = re.compile(r"\S*[/\\]\S*")
 
 
 def available() -> bool:
@@ -37,7 +40,7 @@ def _run(args: list[str], cwd: Path) -> str:
         )
         raise OperationFailed(
             "This document could not be converted. It may be damaged or unsupported."
-            + (f" ({first[:160]})" if first and "/" not in first and "\\" not in first else "")
+            + (f" ({_NO_PATH.sub('<path>', first)[:160]})" if first else "")
         )
     return stdout
 
