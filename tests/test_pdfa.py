@@ -34,9 +34,14 @@ def xmp(path: Path) -> str:
 SAFE = ["Cộng hòa xã hội", "Tự do – Hạnh phúc", "Tự do – Hạnh phúc"]
 
 
+def safe_pdf(path: Path, pages: int) -> Path:
+    """A test PDF (sans, serif, monospace pages) whose text avoids those letters."""
+    return make_pdf(path, [SAFE[i % 3] for i in range(pages)], fonts=True)
+
+
 @needs_tools
 def test_ordinary_pdf_is_not_pdfa_before_and_is_after(tmp_path: Path) -> None:
-    src = make_pdf(tmp_path / "bản.pdf", SAFE, fonts=True)  # sans, serif and monospace pages
+    src = safe_pdf(tmp_path / "bản.pdf", 3)  # sans, serif and monospace pages
     assert not verapdf.validate(src, "2b").compliant  # the validator can say no
     (out,), report = run("pdf.to_pdfa", [src], {}, tmp_path)
     assert out.name == "bản_pdfa.pdf" and report.ok, report
@@ -51,7 +56,7 @@ def test_ordinary_pdf_is_not_pdfa_before_and_is_after(tmp_path: Path) -> None:
 @needs_tools
 @pytest.mark.parametrize("level", ["1b", "2b", "3b"])
 def test_every_level_passes_the_validator(tmp_path: Path, level: str) -> None:
-    src = make_pdf(tmp_path / "a.pdf", ["Hà Nội – Hải Phòng", "Phở bò Nguyễn Văn Ấn"], fonts=True)
+    src = make_pdf(tmp_path / "a.pdf", ["Hà Nội – Hải Phòng", "Phở bò Nguyễn Huệ"], fonts=True)
     (out,), report = run("pdf.to_pdfa", [src], {"level": level}, tmp_path)
     assert report.ok, report
     assert verapdf.validate(out, level).compliant
@@ -62,7 +67,7 @@ def test_every_level_passes_the_validator(tmp_path: Path, level: str) -> None:
 
 @needs_tools
 def test_vietnamese_title_is_kept(tmp_path: Path) -> None:
-    src = make_pdf(tmp_path / "a.pdf", 1, fonts=True)
+    src = safe_pdf(tmp_path / "a.pdf", 1)
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         pdf.docinfo["/Title"] = "Quyết định số 123 – Thành phố Hồ Chí Minh"
         pdf.save(src)
@@ -109,7 +114,7 @@ def test_strict_level_that_flattens_transparency_is_called_out(tmp_path: Path) -
 
 @needs_tools
 def test_attachments_and_javascript_are_removed_and_reported(tmp_path: Path) -> None:
-    src = make_pdf(tmp_path / "a.pdf", 1, fonts=True)
+    src = safe_pdf(tmp_path / "a.pdf", 1)
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         pdf.attachments["note.txt"] = pikepdf.AttachedFileSpec(
             pdf, b"secret", mime_type="text/plain"
@@ -161,7 +166,7 @@ def test_without_validator_the_result_is_not_called_verified(
     if not ghostscript.available():
         pytest.skip("Ghostscript is not installed")
     monkeypatch.setattr(verapdf, "available", lambda: False)
-    src = make_pdf(tmp_path / "a.pdf", 1, fonts=True)
+    src = safe_pdf(tmp_path / "a.pdf", 1)
     (_out,), report = run("pdf.to_pdfa", [src], {}, tmp_path)
     assert not report.ok and report.details["validated"] is False
     assert any("could not be checked" in w for w in report.warnings)
@@ -174,7 +179,7 @@ def test_definition_survives_a_vietnamese_title() -> None:
 
 @needs_tools
 def test_pdfa_through_the_api(client, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    f = upload(client, make_pdf(tmp_path / "a.pdf", 2, fonts=True).read_bytes(), "hồ sơ.pdf")
+    f = upload(client, safe_pdf(tmp_path / "a.pdf", 2).read_bytes(), "hồ sơ.pdf")
     body = {"operation_id": "pdf.to_pdfa", "file_ids": [f["file_id"]], "params": {"level": "2b"}}
     r = client.post("/api/jobs", json=body)
     assert r.status_code == 201, r.text
@@ -185,7 +190,7 @@ def test_pdfa_through_the_api(client, tmp_path: Path) -> None:  # type: ignore[n
 
 @needs_tools
 def test_level_3b_keeps_an_attachment_but_the_validator_decides(tmp_path: Path) -> None:
-    src = make_pdf(tmp_path / "a.pdf", 1, fonts=True)
+    src = safe_pdf(tmp_path / "a.pdf", 1)
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         pdf.attachments["note.txt"] = pikepdf.AttachedFileSpec(
             pdf, b"hello", mime_type="text/plain"
