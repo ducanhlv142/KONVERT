@@ -166,7 +166,7 @@ def test_without_validator_the_result_is_not_called_verified(
 
 
 def test_definition_survives_a_vietnamese_title() -> None:
-    text = ghostscript._definition("Nguyễn Văn Ấn", "2b")
+    text = ghostscript._definition("Nguyễn Văn Ấn", "2b", "C:/x (1)/icc.icc")
     assert re.search(r"/Title <FEFF[0-9A-F]+>", text) and text.isascii()
 
 
