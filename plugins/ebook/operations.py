@@ -161,7 +161,7 @@ class FromDocument(BaseOperation):
         doc, cover = self._split(inputs)
         fmt = _PANDOC_FORMAT[common.source_kind(doc, set(_PANDOC_FORMAT))]
         work = ctx.work_dir / "pandoc"
-        args = ["-M", f"lang={p.language}", "--split-level", p.split]
+        args = ["-M", f"lang={p.language}", f"--epub-chapter-level={p.split}"]
         if p.toc:
             args += ["--toc", "--toc-depth", p.toc_depth]
         if p.title:
