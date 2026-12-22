@@ -29,7 +29,16 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title="KONVERT API", version="0.1.0", lifespan=lifespan)
+    debug = get_settings().enable_debug_plugins
+    # The interactive docs need scripts the CSP forbids and reveal the API surface: debug only.
+    app = FastAPI(
+        title="KONVERT API",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs" if debug else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if debug else None,
+    )
 
     # Order: last added runs first. CORS must wrap everything so errors carry its headers.
     app.add_middleware(SecurityHeaders)

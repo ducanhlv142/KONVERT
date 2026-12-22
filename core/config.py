@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     max_pages: int = Field(2000, ge=1)
     max_output_files: int = Field(500, ge=1)
     max_image_pixels: int = Field(100_000_000, ge=1)
+    # Zip-based uploads (Office, ODF, EPUB, zip): declared sizes are checked before anything opens them.
+    max_unzipped_bytes: int = Field(2 * 1024**3, ge=1)
+    max_zip_entries: int = Field(20_000, ge=1)
+    # Previews run in a child process with these limits (memory limit applies on Linux only).
+    preview_timeout: int = Field(30, ge=1)
+    preview_memory_mb: int = Field(2048, ge=64)
 
     # Engines (all replaceable behind adapters in core/adapters/)
     engine_timeout: int = Field(300, ge=1)

@@ -7,7 +7,7 @@ import os
 import signal
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from core.errors import OperationFailed
@@ -27,14 +27,33 @@ def _kill_tree(proc: subprocess.Popen[bytes]) -> None:
     proc.wait()
 
 
+def _limits(memory_mb: int | None, cpu_seconds: int) -> Callable[[], None] | None:
+    if memory_mb is None:
+        return None
+
+    def apply() -> None:  # runs in the child, before the program starts
+        if sys.platform != "win32":
+            import resource
+
+            limit = memory_mb * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+
+    return apply
+
+
 def run_limited(
     cmd: Sequence[str],
     *,
     timeout: float,
     env: Mapping[str, str] | None = None,
     cwd: Path | None = None,
+    memory_mb: int | None = None,
 ) -> tuple[int, str, str]:
-    """Return (exit code, stdout, stderr) as text. Raises OperationFailed on a timeout."""
+    """Return (exit code, stdout, stderr) as text. Raises OperationFailed on a timeout.
+
+    `memory_mb` caps the child's address space (Linux/macOS only; ignored on Windows).
+    """
     try:
         proc = subprocess.Popen(  # noqa: S603
             list(cmd),
@@ -43,6 +62,7 @@ def run_limited(
             env=None if env is None else dict(env),
             cwd=cwd,
             start_new_session=sys.platform != "win32",
+            preexec_fn=_limits(memory_mb, int(timeout) + 5) if sys.platform != "win32" else None,
         )
     except FileNotFoundError as exc:
         raise OperationFailed("A required program is not installed on this server.") from exc

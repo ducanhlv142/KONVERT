@@ -2,6 +2,16 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## Hardening (Phase 7)
+
+- **Previews run in a child process, not in a jail.** The child has a timeout everywhere and memory/CPU limits on Linux only; on Windows (development) there is no memory cap. It runs as the same user and with the same file access as the API. An exploit of MuPDF/Pillow could still read what the API can read. A real sandbox (gVisor, nsjail, a separate container) is **not built**: it needs a Linux host with Docker, which the development machine does not have, so it could not be tested.
+- **The zip check trusts the sizes in the archive's directory.** A file that lies about them is stopped by Python's `zipfile`, but LibreOffice and Calibre parse archives themselves and may expand more than declared. The job time limit, the container memory limit and the worker's `mem_limit` are the second line.
+- **Only zip-based files are checked.** Other containers (gzip, 7z, rar and nested archives) are not unpacked by KONVERT and are not checked; PDFs and images rely on page and pixel caps.
+- **Passwords for protect/unlock** still pass briefly through Redis and SQLite (see Phase 1).
+- **Dependency audit is advisory.** The CI job reports known vulnerabilities but never blocks a merge; someone has to read it.
+- **No accounts** (see Phase 0): anyone who can reach the service can use it. Put authentication in front of it before exposing it.
+- **Not measured:** behaviour under real concurrent load, and the read-only container with the new child process (the CI end-to-end job starts the containers but does not request a preview).
+
 ## PDF/A
 
 - **Ghostscript rewrites the whole file.** Pages look the same (a page of an ordinary Vietnamese test PDF differed from the original by under 0.001 % in pixel values), but fonts are re-subset, images may be recompressed, and file size changes (1.5 MB became 1.4 MB for one paper, 0.37 MB stayed 0.37 MB for a scan).

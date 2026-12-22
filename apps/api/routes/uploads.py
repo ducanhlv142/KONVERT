@@ -14,6 +14,7 @@ from core.config import get_settings
 from core.detect import detect
 from core.errors import ConflictError, NotFoundError, TooLargeError, ValidationFailed
 from core.storage import LocalStorage, get_storage, new_id, sanitize_filename
+from core.ziplimits import check_zip
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
 
@@ -122,6 +123,11 @@ def complete_upload(
         storage.delete("files", upload_id)
         raise ValidationFailed("Assembled file has the wrong size.")
 
+    try:
+        check_zip(target)
+    except ValidationFailed:
+        storage.delete("files", upload_id)
+        raise
     detected = detect(target, meta["name"])
     info = {
         "file_id": upload_id,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 — Hardening
+
+- Previews (PDF page thumbnails, picture and SVG previews) are now rendered in a **separate child process** with a time limit and, on Linux, memory and CPU limits (`KONVERT_PREVIEW_TIMEOUT`, `KONVERT_PREVIEW_MEMORY_MB`). A hostile file can no longer hang or exhaust the API process through the renderer. Error messages never contain server paths.
+- **Zip-bomb check** on every upload that is a zip (Office, ODF, EPUB, plain zip): entry count, total expanded size (`KONVERT_MAX_UNZIPPED_BYTES`, `KONVERT_MAX_ZIP_ENTRIES`) and absurd compression of large entries are refused with a clear message, and the stored file is deleted.
+- API responses carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`. The interactive API docs (`/docs`, `/openapi.json`) are only on when debug plugins are enabled.
+- CI: a non-blocking dependency audit job (`pip-audit`, `pnpm audit`).
+- `proc.run_limited` can cap a child's memory (Linux/macOS).
+
 ## 0.9.0 — PDF/A
 
 - `pdf.to_pdfa`: PDF to PDF/A-2b (default), 1b or 3b for long-term archiving. Ghostscript converts (separate process, `-dSAFER`, built-in sRGB profile, Vietnamese title kept), veraPDF checks every result against the chosen level. A result that does not pass is reported as failed, not "done".

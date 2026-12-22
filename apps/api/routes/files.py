@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from apps.api.routes.uploads import public_file
 from apps.api.security import get_owner
-from core.adapters import imaging, mupdf
+from core.adapters import preview
 from core.errors import ConflictError, NotFoundError
 from core.storage import LocalStorage, get_storage
 
@@ -55,7 +55,7 @@ def page_thumbnail(
     fdir = storage.file_dir(file_id)
     cache = fdir / "thumbs" / f"{page}_{w}.png"
     if not cache.is_file():
-        png = mupdf.render_page_png(fdir / info["stored_name"], page - 1, w)
+        png = preview.render("pdf", fdir / info["stored_name"], w, page - 1)
         cache.parent.mkdir(exist_ok=True)
         tmp = cache.with_suffix(".tmp")
         tmp.write_bytes(png)
@@ -87,11 +87,11 @@ def file_preview(
         if ext == "pdf":
             if info.get("encrypted") or not info.get("pages"):
                 raise ConflictError("No preview available.")
-            png = mupdf.render_page_png(source, 0, w)
+            png = preview.render("pdf", source, w, 0)
         elif ext == "svg":
-            png = imaging.thumbnail_png(mupdf.render_svg_png(source, 96), w)
+            png = preview.render("svg", source, w)
         elif ext in PREVIEW_IMAGE_EXTS:
-            png = imaging.thumbnail_png(source, w)
+            png = preview.render("image", source, w)
         else:
             raise ConflictError("No preview available for this file type.")
         cache.parent.mkdir(exist_ok=True)

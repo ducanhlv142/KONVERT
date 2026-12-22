@@ -54,6 +54,20 @@ jobs:
       - run: pnpm --filter web lint
       - run: pnpm --filter web test
 
+  # Known-vulnerability scan of the locked dependencies. Advisories appear outside our code, so
+  # this reports but never blocks a merge; read the log and update the lock files.
+  audit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv export --frozen --no-hashes --no-emit-project -o requirements.txt && uvx pip-audit -r requirements.txt --disable-pip --no-deps
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm audit --prod
+
   e2e:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
