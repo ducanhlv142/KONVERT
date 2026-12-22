@@ -52,7 +52,7 @@ jobs:
       - name: Build images (print the end of the log as annotations if it fails)
         run: |
           docker compose build --progress=plain > build.log 2>&1 || {
-            tail -25 build.log | while IFS= read -r l; do echo "::error::$l"; done
+            { grep -E '^#[0-9]+ [0-9]+\.[0-9]+ ' build.log | tail -20; grep -E 'ERROR|exit code' build.log | tail -3; } | while IFS= read -r l; do echo "::error::$l"; done
             exit 1
           }
       - run: docker compose up -d --build --wait
