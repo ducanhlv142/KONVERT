@@ -12,7 +12,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Windows:** Calibre fails on long folder paths (about 260 characters). The server's Linux image is not affected.
 - **From a document:** the cover is a second file (JPEG or PNG). Markdown uses GitHub-style syntax (tables yes, footnotes no). Pictures that an HTML or Markdown file only points to are not included; pictures inside Word files are. The title of a Word file is read from its properties; the document's language is set from the form, not detected.
 - **Links** are cleaned of `javascript:` targets, but the book is otherwise Pandoc's output and has not been checked with an EPUB validator such as EPUBCheck.
-- **Docker:** the image installs Debian's `calibre-bin` and the official Pandoc 3.15 package (Debian's Pandoc fails under `--sandbox` because its data files are outside the program; checksum pinned for amd64 and arm64) and runs `--version` at build time. PDF output needs Calibre's browser engine, which is **only verified in CI on Ubuntu**, not in our image.
+- **Docker:** the image installs Debian's `calibre` and the official Pandoc 3.15 package (Debian's Pandoc fails under `--sandbox` because its data files are outside the program; checksum pinned for amd64 and arm64) and runs `--version` at build time. PDF output needs Calibre's browser engine, which is **only verified in CI on Ubuntu**, not in our image.
 
 ## CAD (DXF)
 

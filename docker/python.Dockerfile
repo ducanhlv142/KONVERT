@@ -34,7 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-liberation2 fonts-crosextra-carlito fonts-dejavu-core \
         tesseract-ocr tesseract-ocr-vie \
         ffmpeg \
-        calibre-bin curl ca-certificates \
+        calibre curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* && fc-cache -f
 # Pandoc from the official package (same version as tested): Debian's keeps its data files outside
 # the program, and `--sandbox` cannot read them.
@@ -49,8 +49,8 @@ RUN arch="$(dpkg --print-architecture)" \
     && echo "${sum}  /tmp/pandoc.deb" | sha256sum -c - \
     && apt-get update && apt-get install -y --no-install-recommends /tmp/pandoc.deb \
     && rm -rf /var/lib/apt/lists/* /tmp/pandoc.deb
-# TEMPORARY DIAGNOSIS (to be replaced by a plain check once the cause is known)
-RUN { command -v ebook-convert; ebook-convert --version; echo "ebook-convert exit=$?"; command -v pandoc; pandoc --version | head -1; echo "pandoc exit=$?"; id; echo "HOME=$HOME"; } 2>&1 | tr '\n' '|' | sed 's/^/DIAG: /' && false
+# Both programs must run here, so a missing one fails the build instead of the first job.
+RUN ebook-convert --version && pandoc --version
 USER konvert
 ENV HOME=/tmp
 CMD ["celery", "-A", "worker.celery_app", "worker", "-l", "info", "--concurrency", "2"]
