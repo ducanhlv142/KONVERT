@@ -5,6 +5,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 ## PDF/A
 
 - **Ghostscript rewrites the whole file.** Pages look the same (a page of an ordinary Vietnamese test PDF differed from the original by under 0.001 % in pixel values), but fonts are re-subset, images may be recompressed, and file size changes (1.5 MB became 1.4 MB for one paper, 0.37 MB stayed 0.37 MB for a scan).
+- **A PDF that already shows missing-glyph boxes cannot become PDF/A.** PDF/A forbids references to the `.notdef` glyph, and Ghostscript cannot repair them. Seen with DejaVu Sans Mono, which lacks many Vietnamese letters (ẵ, ố, ồ, ễ and others): the report fails with veraPDF's rule 6.2.11.8. Use a font with full Vietnamese coverage when making the source file.
 - **Fonts that were not embedded are replaced by similar ones.** The report names them. Check the look of such files, especially with Vietnamese text.
 - **PDF/A-1b flattens transparency into pictures.** The text on those pages can no longer be selected or searched (the report fails the check and says so); use 2b or 3b.
 - **Text may be read differently afterwards.** Ligatures (fi, fl) become single characters, so searching "figure" may miss them; some monospace fonts (Courier New written by Ghostscript has zero glyph widths) copy with odd spacing in MuPDF though the text is intact. These are warnings, not failures.

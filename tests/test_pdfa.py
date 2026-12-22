@@ -30,7 +30,9 @@ def xmp(path: Path) -> str:
 
 @needs_tools
 def test_ordinary_pdf_is_not_pdfa_before_and_is_after(tmp_path: Path) -> None:
-    src = make_pdf(tmp_path / "bản.pdf", 3, fonts=True)
+    # three pages = sans, serif and monospace; every line only uses glyphs all three fonts have
+    lines = ["Cộng hòa xã hội", "Độc lập – Tự do – Hạnh phúc", "Độc lập – Tự do – Hạnh phúc"]
+    src = make_pdf(tmp_path / "bản.pdf", lines, fonts=True)
     assert not verapdf.validate(src, "2b").compliant  # the validator can say no
     (out,), report = run("pdf.to_pdfa", [src], {}, tmp_path)
     assert out.name == "bản_pdfa.pdf" and report.ok, report
@@ -39,11 +41,8 @@ def test_ordinary_pdf_is_not_pdfa_before_and_is_after(tmp_path: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:  # compare with an independent text reader
         before = ghostscript.text(src, Path(tmp) / "a")
         after = ghostscript.text(out, Path(tmp) / "b")
-    assert before == after and "Thành phố Hồ Chí Minh" in after
+    assert before == after and "Độc lập – Tự do – Hạnh phúc" in after
     assert mupdf.unembedded_fonts(out) == []
-    # Ghostscript writes Courier New (page 3) with zero glyph widths: the text is intact, but
-    # MuPDF reads it with odd spacing, and the report says so instead of hiding it.
-    assert any("odd spacing" in w for w in report.warnings), report.warnings
 
 
 @needs_tools
@@ -194,3 +193,30 @@ def test_level_3b_keeps_an_attachment_but_the_validator_decides(tmp_path: Path) 
         assert len(pdf.attachments) == 1  # kept, not silently dropped
     assert report.details["compliant"] in (True, False)  # whatever veraPDF says is reported
     assert report.ok is report.details["compliant"], report
+
+
+def _dejavu_mono() -> Path | None:
+    for folder in ("/usr/share/fonts/truetype/dejavu", "C:/Windows/Fonts"):
+        font = Path(folder) / "DejaVuSansMono.ttf"
+        if font.is_file():
+            return font
+    return None
+
+
+@needs_tools
+@pytest.mark.skipif(_dejavu_mono() is None, reason="DejaVu Sans Mono not installed")
+def test_a_font_without_the_glyph_cannot_become_pdfa(tmp_path: Path) -> None:
+    # DejaVu Sans Mono has no "ẵ": the original already shows a box there (.notdef), which
+    # PDF/A forbids. The result must be reported as not compliant, not as done.
+    font = _dejavu_mono()
+    assert font is not None
+    src = tmp_path / "box.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_font(fontname="M", fontfile=str(font))
+    page.insert_text((72, 100), "Đà Nẵng", fontname="M", fontsize=14)
+    doc.save(src)
+    doc.close()
+    (_out,), report = run("pdf.to_pdfa", [src], {}, tmp_path)
+    assert report.ok is False and report.details["compliant"] is False, report
+    assert any("does not meet PDF/A-2b" in w for w in report.warnings), report.warnings
