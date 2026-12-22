@@ -18,6 +18,6 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 | ODA File Converter | DWG ↔ DXF | Proprietary, free with restrictions | Cannot be redistributed in an image; the user downloads it. LibreDWG (GPL-3.0) is the fallback. |
 | FFmpeg (Debian package, with x264, x265, libvpx, LAME, Opus) | Media (Phase 4) | GPL-2.0-or-later as built by Debian | Separate process, worker image only. Redistributing the image carries GPL obligations. |
 | Calibre (Debian `calibre-bin`) | Ebooks | GPL-3.0 | Separate process, worker image only. Redistributing the image carries GPL obligations. |
-| Pandoc (Debian package) | Ebooks | GPL-2.0-or-later | Separate process, worker image only. |
+| Pandoc (official package, 3.15) | Ebooks | GPL-2.0-or-later | Separate process, worker image only. |
 
 Fine for personal use and self-hosting. Re-check before shipping a product.

@@ -34,8 +34,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-liberation2 fonts-crosextra-carlito fonts-dejavu-core \
         tesseract-ocr tesseract-ocr-vie \
         ffmpeg \
-        calibre-bin pandoc \
-    && rm -rf /var/lib/apt/lists/* && fc-cache -f \
+        calibre-bin curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* && fc-cache -f
+# Pandoc from the official package (same version as tested): Debian's keeps its data files outside
+# the program, and `--sandbox` cannot read them.
+ARG PANDOC_VERSION=3.15
+RUN arch="$(dpkg --print-architecture)" \
+    && case "$arch" in \
+        amd64) sum=8cb01c687bb34322bbd52e8f159ef91132cba729030f047ffcb4a9cc8b2f35e4 ;; \
+        arm64) sum=78dd618967876d37e7afea776b0bf074a866751b28be55c44216c3fbae6f1794 ;; \
+        *) echo "no Pandoc package for $arch" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL -o /tmp/pandoc.deb "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-${arch}.deb" \
+    && echo "${sum}  /tmp/pandoc.deb" | sha256sum -c - \
+    && apt-get update && apt-get install -y --no-install-recommends /tmp/pandoc.deb \
+    && rm -rf /var/lib/apt/lists/* /tmp/pandoc.deb \
     && ebook-convert --version && pandoc --version
 USER konvert
 ENV HOME=/tmp
