@@ -41,7 +41,11 @@ def test_ordinary_pdf_is_not_pdfa_before_and_is_after(tmp_path: Path) -> None:
     # (Ghostscript's text reader is not used here: version 10.02 prints "Đ" as U+0010 for
     # DejaVu Serif even though the file is right, which is why the operation uses two readers.)
     before, after = mupdf.all_text(src), mupdf.all_text(out)
-    assert sorted(before.replace(" ", "")) == sorted(after.replace(" ", ""))
+    from collections import Counter
+
+    lost = Counter(before.replace(" ", "")) - Counter(after.replace(" ", ""))
+    gained = Counter(after.replace(" ", "")) - Counter(before.replace(" ", ""))
+    assert not lost and not gained, f"LOST {dict(lost)} GAINED {dict(gained)} AFTER {after!r}"
     assert "Đ" in after and "\x10" not in after
     assert mupdf.unembedded_fonts(out) == []
 
