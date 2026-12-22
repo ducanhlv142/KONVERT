@@ -32,7 +32,9 @@ def _run(args: list[str], cwd: Path) -> str:
         cwd=cwd,
     )
     if code != 0:
-        first = next((line for line in stderr.splitlines() if line.strip()), "")
+        first = next(
+            (ln for ln in stderr.splitlines() if ln.strip() and not ln.startswith("[WARNING]")), ""
+        )
         raise OperationFailed(
             "This document could not be converted. It may be damaged or unsupported."
             + (f" ({first[:160]})" if first and "/" not in first and "\\" not in first else "")
