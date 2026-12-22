@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import tempfile
 import unicodedata
+from collections import Counter
 from pathlib import Path
 from threading import Lock
 from typing import ClassVar, Literal
@@ -24,6 +24,17 @@ def _letters(text: str, fold: bool = False) -> list[str]:
     if fold:
         text = unicodedata.normalize("NFKC", text)
     return sorted(c for c in text if not c.isspace())
+
+
+def _describe(lost: Counter[str], gained: Counter[str]) -> str:
+    """e.g. "Đ ×2 became Ò ×2" or "lost: a b; new: c" (a few characters only)."""
+
+    def show(counter: Counter[str]) -> str:
+        return " ".join(f"{c}×{n}" if n > 1 else c for c, n in list(counter.items())[:8])
+
+    if lost and gained:
+        return f"{show(lost)} became {show(gained)}"
+    return f"lost {show(lost)}" if lost else f"unexpected {show(gained)}"
 
 
 class PdfaParams(BaseModel):
@@ -81,39 +92,41 @@ class ToPdfa(BaseOperation):
                 + ", ".join(missing[:5])
                 + ". Check the result."
             )
-        with tempfile.TemporaryDirectory() as tmp:
-            before = ghostscript.text(src, Path(tmp) / "a")
-            after = ghostscript.text(out, Path(tmp) / "b")
+        # MuPDF reads text through the file's own ToUnicode tables, as search and copy tools do,
+        # so it decides whether a letter survived (Ghostscript's own reader is not used: it can
+        # misread both files the same way).
+        before, after = mupdf.all_text(src), mupdf.all_text(out)
         if before != after:
-            exact_letters = _letters(before) == _letters(after)
-            if exact_letters and unicodedata.normalize("NFKC", before) == unicodedata.normalize(
-                "NFKC", after
-            ):
-                warnings.append(
-                    "Ligatures such as fi and fl are now stored as single characters, so a search "
-                    "for words containing them may miss them. The text looks the same."
-                )
-            elif _letters(before, fold=True) == _letters(after, fold=True) or _letters(
-                mupdf.all_text(src), fold=True
-            ) == _letters(mupdf.all_text(out), fold=True):
-                # Two independent readers: a character is reported lost only when both miss it.
-                warnings.append(
-                    "All characters are kept, but the reading order of some text (for example "
-                    "subscripts and ligatures) differs from the original."
-                )
-            else:
+            lost = Counter(_letters(before, fold=True)) - Counter(_letters(after, fold=True))
+            gained = Counter(_letters(after, fold=True)) - Counter(_letters(before, fold=True))
+            if lost or gained:
                 report.ok = False
-                warnings.append("Extracted text differs from the original.")
-                if p.level == "1b":
+                warnings.append(
+                    "Text changed: "
+                    + _describe(lost, gained)
+                    + ". Copying or searching this PDF/A would give wrong letters."
+                )
+                if p.level == "1b" and lost and not gained:
                     warnings.append(
                         "PDF/A-1b does not allow transparency, so such pages are turned into "
                         "pictures and their text can no longer be selected. Use level 2b instead."
                     )
-        elif mupdf.all_text(src) != mupdf.all_text(out):
-            warnings.append(
-                "The text is intact, but some readers may copy or search it with odd spacing "
-                "(seen with monospace fonts such as Courier New)."
-            )
+            elif _letters(before) != _letters(after):
+                warnings.append(
+                    "Ligatures such as fi and fl are now stored as single characters, so a search "
+                    "for words containing them may miss them. The text looks the same."
+                )
+            elif _letters(before) == _letters(after) and " ".join(before.split()) != " ".join(
+                after.split()
+            ):
+                warnings.append(
+                    "All characters are kept, but the reading order of some text (for example "
+                    "subscripts) differs from the original."
+                )
+            else:
+                warnings.append(
+                    "The text is intact, but some readers may copy or search it with odd spacing."
+                )
         report.details["level"] = p.level
         report.details["validated"] = verapdf.available()
         if verapdf.available():

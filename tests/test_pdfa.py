@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 
 import pikepdf
@@ -27,33 +28,30 @@ def xmp(path: Path) -> str:
         return bytes(pdf.open_metadata().__str__().encode()).decode("utf-8", "replace")
 
 
+# Letters Ghostscript maps wrongly when a *simple* DejaVu/Liberation TrueType font (as PyMuPDF
+# writes it) is converted: Ă ă Đ đ Ĩ ĩ. Test files built that way avoid them; the operation must
+# catch the damage when they are used (see test_damaged_letters_are_caught_not_passed_on).
+SAFE = ["Cộng hòa xã hội", "Tự do – Hạnh phúc", "Tự do – Hạnh phúc"]
+
+
 @needs_tools
 def test_ordinary_pdf_is_not_pdfa_before_and_is_after(tmp_path: Path) -> None:
-    # three pages = sans, serif and monospace; every line only uses glyphs all three fonts have
-    lines = ["Cộng hòa xã hội", "Độc lập – Tự do – Hạnh phúc", "Độc lập – Tự do – Hạnh phúc"]
-    src = make_pdf(tmp_path / "bản.pdf", lines, fonts=True)
+    src = make_pdf(tmp_path / "bản.pdf", SAFE, fonts=True)  # sans, serif and monospace pages
     assert not verapdf.validate(src, "2b").compliant  # the validator can say no
     (out,), report = run("pdf.to_pdfa", [src], {}, tmp_path)
     assert out.name == "bản_pdfa.pdf" and report.ok, report
     assert verapdf.validate(out, "2b").compliant
     assert report.details["compliant"] is True and report.details["level"] == "2b"
-    # MuPDF reads the text through the file's own ToUnicode tables: "Đ" must still be "Đ".
-    # (Ghostscript's text reader is not used here: version 10.02 prints "Đ" as U+0010 for
-    # DejaVu Serif even though the file is right, which is why the operation uses two readers.)
-    before, after = mupdf.all_text(src), mupdf.all_text(out)
-    from collections import Counter
-
-    lost = Counter(before.replace(" ", "")) - Counter(after.replace(" ", ""))
-    gained = Counter(after.replace(" ", "")) - Counter(before.replace(" ", ""))
-    assert not lost and not gained, f"LOST {dict(lost)} GAINED {dict(gained)} AFTER {after!r}"
-    assert "Đ" in after and "\x10" not in after
+    assert [nfc(t).replace(" ", "") for t in page_texts(out)] == [
+        nfc(t).replace(" ", "") for t in page_texts(src)
+    ]
     assert mupdf.unembedded_fonts(out) == []
 
 
 @needs_tools
 @pytest.mark.parametrize("level", ["1b", "2b", "3b"])
 def test_every_level_passes_the_validator(tmp_path: Path, level: str) -> None:
-    src = make_pdf(tmp_path / "a.pdf", ["Hà Nội – Đà Nẵng", "Phở bò Nguyễn Văn Ấn"], fonts=True)
+    src = make_pdf(tmp_path / "a.pdf", ["Hà Nội – Hải Phòng", "Phở bò Nguyễn Văn Ấn"], fonts=True)
     (out,), report = run("pdf.to_pdfa", [src], {"level": level}, tmp_path)
     assert report.ok, report
     assert verapdf.validate(out, level).compliant
@@ -225,3 +223,49 @@ def test_a_font_without_the_glyph_cannot_become_pdfa(tmp_path: Path) -> None:
     (_out,), report = run("pdf.to_pdfa", [src], {}, tmp_path)
     assert report.ok is False and report.details["compliant"] is False, report
     assert any("does not meet PDF/A-2b" in w for w in report.warnings), report.warnings
+
+
+@needs_tools
+@pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice not installed")
+def test_real_office_pdf_keeps_every_vietnamese_letter(tmp_path: Path) -> None:
+    # The common case: Word/LibreOffice output with embedded CID fonts. All letters, including
+    # the ones that go wrong in the simple-font test files, must survive in several fonts.
+    import docx
+
+    letters = "Đặng Ăn Ĩ đồng ăn ĩ Ơ ơ Ư ư Ế ế Ộ ộ Ỳ ỵ Ẵ ẵ — Cộng hòa xã hội chủ nghĩa Việt Nam"
+    d = docx.Document()
+    for font in ("Liberation Sans", "Liberation Serif", "DejaVu Sans", "Arial"):
+        d.add_paragraph().add_run(letters).font.name = font
+    d.save(tmp_path / "vi.docx")
+    (pdf,), _ = run("office.to_pdf", [tmp_path / "vi.docx"], {}, tmp_path)
+    (out,), report = run("pdf.to_pdfa", [pdf], {}, tmp_path)
+    assert report.ok and report.details["compliant"] is True, report
+    assert nfc(mupdf.all_text(out)) == nfc(mupdf.all_text(pdf))
+    assert "Đặng Ăn Ĩ" in nfc(mupdf.all_text(out))
+
+
+@needs_tools
+def test_damaged_letters_are_caught_not_passed_on(tmp_path: Path) -> None:
+    # Ghostscript writes a wrong ToUnicode table for Ă ă Đ đ Ĩ ĩ in simple DejaVu/Liberation
+    # fonts (Đ would copy as Ò). The file is valid PDF/A, but the report must fail and say so.
+    font = _dejavu_mono_or_sans()
+    if font is None:
+        pytest.skip("DejaVu Sans not installed")
+    src = tmp_path / "dj.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_font(fontname="F", fontfile=str(font))
+    page.insert_text((72, 100), "Đà Nẵng Ăn", fontname="F", fontsize=14)
+    doc.save(src)
+    doc.close()
+    (_out,), report = run("pdf.to_pdfa", [src], {}, tmp_path)
+    assert report.ok is False, report
+    assert any(w.startswith("Text changed") for w in report.warnings), report.warnings
+
+
+def _dejavu_mono_or_sans() -> Path | None:
+    for folder in ("/usr/share/fonts/truetype/dejavu", "C:/Windows/Fonts"):
+        font = Path(folder) / "DejaVuSans.ttf"
+        if font.is_file():
+            return font
+    return None

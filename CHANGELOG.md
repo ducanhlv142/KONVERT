@@ -4,7 +4,7 @@
 
 - `pdf.to_pdfa`: PDF to PDF/A-2b (default), 1b or 3b for long-term archiving. Ghostscript converts (separate process, `-dSAFER`, built-in sRGB profile, Vietnamese title kept), veraPDF checks every result against the chosen level. A result that does not pass is reported as failed, not "done".
 - Attachments (not in 3b) and JavaScript are removed before conversion and listed in the report. Fonts that were not embedded are named. Encrypted or damaged files are refused.
-- Text is compared with two independent readers (Ghostscript and MuPDF). A character is called lost only when both miss it; ligatures (fi, fl) and reading order are reported as warnings.
+- The text of the result is compared letter by letter with the original, read through the file's own ToUnicode tables (MuPDF), as search and copy tools do. A changed letter fails the result and is named (for example "Đ became Ò"); ligatures (fi, fl) and reading order are only warnings.
 - PDF/A-1b has no transparency, so Ghostscript flattens such pages into pictures; the report says the text is gone and suggests 2b.
 - New settings `KONVERT_GS_CMD`, `KONVERT_VERAPDF_CMD`. The `worker` image and CI install Ghostscript, Java and veraPDF (checksum-pinned, `docker/install-verapdf.sh`).
 

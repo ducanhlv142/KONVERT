@@ -89,27 +89,6 @@ def _definition(title: str, level: str, profile: str) -> str:
 """
 
 
-def text(path: Path, work_dir: Path) -> str:
-    """All text of a PDF as Ghostscript's own text extractor reads it (whitespace collapsed, NFC)."""
-    import unicodedata
-
-    exe = _executable()
-    if exe is None:
-        raise OperationFailed("PDF/A conversion is not available on this server.")
-    work_dir.mkdir(parents=True, exist_ok=True)
-    target = work_dir / f"{path.stem}.txt"
-    code, _out, _err = proc.run_limited(
-        [exe, "-dBATCH", "-dNOPAUSE", "-dQUIET", "-dSAFER", "-sDEVICE=txtwrite",
-         "-sOutputFile=" + str(target), str(path)],
-        timeout=get_settings().engine_timeout,
-        cwd=work_dir,
-    )  # fmt: skip
-    if code != 0 or not target.is_file():
-        raise OperationFailed("The text of the PDF could not be read for checking.")
-    raw = target.read_bytes().decode("utf-8", "replace")
-    return " ".join(unicodedata.normalize("NFC", raw).split())
-
-
 def to_pdfa(src: Path, out: Path, level: str, title: str, work_dir: Path) -> str:
     """Convert `src` to PDF/A-`level`. Returns Ghostscript's messages (warnings about dropped features)."""
     exe = _executable()
