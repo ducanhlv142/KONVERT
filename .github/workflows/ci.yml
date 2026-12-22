@@ -49,6 +49,12 @@ jobs:
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
+      - name: Build images (print the end of the log as annotations if it fails)
+        run: |
+          docker compose build --progress=plain > build.log 2>&1 || {
+            tail -25 build.log | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
       - run: docker compose up -d --build --wait
         env:
           KONVERT_ENABLE_DEBUG_PLUGINS: "true" # the smoke test uses _debug.echo
