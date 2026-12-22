@@ -26,13 +26,20 @@ jobs:
       # veraPDF validates every PDF/A result (Java is already on the runner).
       - run: sudo env "PATH=$PATH" sh docker/install-verapdf.sh /opt/verapdf
       # LibreDWG (reads DWG) is built from source, and its sample drawings are used by the tests.
-      - uses: actions/cache@v4
+      # Saved right after the build, so a failing test later does not throw the build away.
+      - uses: actions/cache/restore@v4
+        id: libredwg
         with:
           path: /home/runner/libredwg
           key: libredwg-${{ hashFiles('docker/install-libredwg.sh') }}
-      - run: |
-          test -x /home/runner/libredwg/bin/dwg2dxf || sh docker/install-libredwg.sh /home/runner/libredwg
-          sudo cp /home/runner/libredwg/bin/* /usr/local/bin/
+      - if: steps.libredwg.outputs.cache-hit != 'true'
+        run: sh docker/install-libredwg.sh /home/runner/libredwg
+      - if: steps.libredwg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/libredwg
+          key: libredwg-${{ hashFiles('docker/install-libredwg.sh') }}
+      - run: sudo cp /home/runner/libredwg/bin/* /usr/local/bin/
       - run: uv sync --frozen
       - uses: actions/cache@v4
         with:
@@ -49,7 +56,10 @@ jobs:
           KONVERT_TEST_DWG_SAMPLES: /home/runner/libredwg/samples
           KONVERT_TEST_REQUIRE_ALL: "1" # a missing sandbox or DWG reader must fail, not skip
       - if: failure()
-        run: grep -E '^(FAILED|ERROR|E  )' pytest.log | head -25 | while IFS= read -r l; do echo "::error::$l"; done
+        # GitHub shows only 10 annotations per step, so the summary goes into one.
+        run: |
+          echo "::error::$(grep -E '^(FAILED|ERROR) |passed|failed' pytest.log | cut -c1-1500 | head -c 30000 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+          grep -E '^E  ' pytest.log | head -8 | while IFS= read -r l; do echo "::error::$l"; done
 
   frontend:
     runs-on: ubuntu-latest

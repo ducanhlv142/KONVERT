@@ -73,9 +73,16 @@ def _shapes(path: Path) -> list[tuple[object, ...]]:
 def test_same_drawing_as_its_dxf(tmp_path: Path, name: str) -> None:
     (out,), report = run("cad.dwg_to_dxf", [SAMPLES / f"{name}.dwg"], {}, tmp_path)
     reference = SAMPLES / f"{name}.dxf"
-    assert _shapes(out) == _shapes(reference), report.warnings
+    got, want = Counter(_shapes(out)), Counter(_shapes(reference))
     kinds = [Counter(e.dxftype() for e in render.load(p).modelspace()) for p in (out, reference)]
-    assert kinds[0] == kinds[1], (kinds[0] - kinds[1], kinds[1] - kinds[0])
+    wrong = {
+        "missing": list((want - got).elements()),
+        "extra": list((got - want).elements()),
+        "missing kinds": dict(kinds[1] - kinds[0]),
+        "extra kinds": dict(kinds[0] - kinds[1]),
+    }
+    if any(wrong.values()):  # one line, so the CI summary shows all of it
+        pytest.fail(f"{wrong} {report.warnings[1:]}", pytrace=False)
 
 
 @needs_reader
