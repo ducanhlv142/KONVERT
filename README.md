@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, CAD, media, ebooks — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: Hardening, v0.10.0.** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: DWG and locked-in jobs, v0.11.0.** See `docs/LIMITATIONS.md`.
 
 ## Run
 
@@ -21,13 +21,30 @@ Open http://localhost:3000, drop a PDF, pick an operation, run, download.
 
 **Video and audio:** convert (MP4, MKV, WebM, MOV; MP3, M4A, WAV, FLAC, OGG, Opus), extract sound, trim, compress/resize, video → GIF.
 
+**CAD:** DWG/DXF → PDF, PNG, SVG at a fixed scale, DWG → DXF, old Vietnamese fonts (TCVN3, VNI) read as Unicode.
+
 **PDF tools:** merge · split · rotate · reorder/delete pages (thumbnail grid) · extract · compress (lossless or lossy) · password · watermark · page numbers · stamp image · images ↔ PDF.
+
+### Is this machine able to lock jobs in?
+
+```bash
+docker compose exec worker python -m core.sandbox
+```
+
+If it says that Landlock works, set `KONVERT_JOB_ISOLATION=required` in `.env`. See `docs/LIMITATIONS.md`.
+
+### DWG
+
+With Docker there is nothing to install: the image contains LibreDWG. Without Docker, install one of these:
+
+- [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter) (Windows, macOS, Linux; check its terms for your use). On Windows it is found in its default folder; otherwise set `KONVERT_ODA_CMD` to the full path of the program.
+- [LibreDWG](https://github.com/LibreDWG/libredwg/releases/tag/0.15): unpack `libredwg-0.15-win64.zip` and set `KONVERT_DWG2DXF_CMD` to the full path of `dwg2dxf.exe`. On Linux run `docker/install-libredwg.sh`.
 
 ## Develop without Docker
 
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22, pnpm and a Redis on localhost.
 OCR needs Tesseract 5 with the `vie`, `eng` and `osd` models (set `KONVERT_TESSERACT_CMD` and
-`KONVERT_TESSDATA_DIR` if they are not in the default place); Office conversion needs LibreOffice, media needs FFmpeg; ebooks need Calibre (`ebook-convert`) and Pandoc; CAD (DXF) needs no extra program.
+`KONVERT_TESSDATA_DIR` if they are not in the default place); Office conversion needs LibreOffice, media needs FFmpeg; ebooks need Calibre (`ebook-convert`) and Pandoc; DXF needs no extra program, DWG needs one of the readers below.
 
 ```bash
 uv sync && pnpm install

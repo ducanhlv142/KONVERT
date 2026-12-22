@@ -1,7 +1,8 @@
 """Preview images (PDF page, picture, SVG) rendered in a separate, limited process.
 
 A hostile file can hang or exhaust memory in a renderer. Doing it here keeps that out of the API
-process: the child is killed on a timeout and, on Linux, runs under CPU and memory limits.
+process: the child is killed on a timeout and, on Linux, runs under CPU and memory limits and can
+only read the file it was asked to show (Landlock).
 Run as a script by `render`; it is not meant to be imported by the API for rendering directly.
 """
 
@@ -12,6 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from core import sandbox
 from core.adapters import proc
 from core.config import get_settings
 from core.errors import KonvertError, OperationFailed
@@ -25,6 +27,7 @@ def render(kind: str, source: Path, width: int, page: int = 0) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp) / "out.png"
         env = {**os.environ, "PYTHONPATH": str(_ROOT), "PYTHONIOENCODING": "utf-8"}
+        env |= dict.fromkeys(("TMPDIR", "TMP", "TEMP"), tmp)
         code, _out, err = proc.run_limited(
             [
                 sys.executable,
@@ -50,6 +53,12 @@ def render(kind: str, source: Path, width: int, page: int = 0) -> bytes:
 
 def _main(argv: list[str]) -> int:
     kind, source, width, page, target = argv[1], Path(argv[2]), int(argv[3]), int(argv[4]), argv[5]
+    mode = get_settings().job_isolation
+    if mode != "off":
+        locked = sandbox.restrict(read=[_ROOT / "core", Path(source)], write=[Path(target).parent])
+        if mode == "required" and not locked:
+            sys.stderr.write("ERROR: This server is not set up to process files safely.\n")
+            return 4
     from core.adapters import imaging, mupdf
 
     try:

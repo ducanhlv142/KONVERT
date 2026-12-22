@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,6 +31,9 @@ class Settings(BaseSettings):
     # Zip-based uploads (Office, ODF, EPUB, zip): declared sizes are checked before anything opens them.
     max_unzipped_bytes: int = Field(2 * 1024**3, ge=1)
     max_zip_entries: int = Field(20_000, ge=1)
+    # Every job runs in its own process, locked in with Landlock: "auto" = when the kernel has it,
+    # "required" = refuse to run jobs without it, "off" = run inside the worker.
+    job_isolation: Literal["auto", "required", "off"] = "auto"
     # Previews run in a child process with these limits (memory limit applies on Linux only).
     preview_timeout: int = Field(30, ge=1)
     preview_memory_mb: int = Field(2048, ge=64)
@@ -52,6 +56,9 @@ class Settings(BaseSettings):
     # PDF/A: Ghostscript converts, veraPDF validates (names on PATH or full paths).
     gs_cmd: str = "gs"
     verapdf_cmd: str = "verapdf"
+    # DWG: the ODA File Converter is used when it is installed, otherwise LibreDWG's dwg2dxf.
+    oda_cmd: str = "ODAFileConverter"
+    dwg2dxf_cmd: str = "dwg2dxf"
     # AI models (ONNX files such as U²-Net) are installed here by an administrator, never fetched silently.
     models_dir: str = ""
 

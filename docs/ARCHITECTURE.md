@@ -77,6 +77,12 @@ An operation with `per_file = True` takes one input and is repeated by the pipel
 
 `core/adapters/tesseract.py` runs one Tesseract process per page and gets, in one pass, a text-only PDF page (invisible GlyphLessFont text), per-word confidences (TSV) and plain text. `plugins/ocr/engine.py` renders pages with PyMuPDF (main thread), recognises them in a small thread pool (`KONVERT_OCR_WORKERS`), and lays each text layer over the original page with `show_pdf_page`. The page's own images and drawings are never re-encoded; orientation fixes are applied through `/Rotate` only. Pages with visible text are never OCR'd; `redo` mode strips an old invisible layer (redaction that removes text only) before OCR.
 
+## Job isolation
+
+The worker never opens a user's file. `core/isolation.py` starts one process per job (`python -m core.isolation`), passes the request through stdin and reads progress and the result as JSON lines. The child calls `sandbox.restrict` (`core/sandbox.py`, Landlock through ctypes) before it imports a plugin, so plugins and the engines they start inherit the limits. It does not get the database or Redis address. The parent accepts only plain files directly in the job folder as results. The time limit and cancellation send SIGTERM, which unwinds through the adapters so they stop their engines.
+
+A plugin needs no changes for this, but it can only read its inputs and write to `ctx.work_dir`, `ctx.output_dir` and the temporary folder. A new engine that keeps data outside the system folders needs its path in `isolation._readable`.
+
 ## Job flow
 
 1. `POST /api/uploads` → `PUT .../chunks/{n}` (any order, resumable) → `POST .../complete` (assembles, detects format).

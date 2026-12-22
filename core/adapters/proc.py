@@ -49,11 +49,18 @@ def run_limited(
     env: Mapping[str, str] | None = None,
     cwd: Path | None = None,
     memory_mb: int | None = None,
+    hide_window: bool = False,
 ) -> tuple[int, str, str]:
     """Return (exit code, stdout, stderr) as text. Raises OperationFailed on a timeout.
 
     `memory_mb` caps the child's address space (Linux/macOS only; ignored on Windows).
+    `hide_window` keeps a program that insists on a window from showing it on Windows.
     """
+    startup = None
+    if sys.platform == "win32" and hide_window:
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = subprocess.SW_HIDE
     try:
         proc = subprocess.Popen(  # noqa: S603
             list(cmd),
@@ -61,6 +68,7 @@ def run_limited(
             stderr=subprocess.PIPE,
             env=None if env is None else dict(env),
             cwd=cwd,
+            startupinfo=startup,
             start_new_session=sys.platform != "win32",
             preexec_fn=_limits(memory_mb, int(timeout) + 5) if sys.platform != "win32" else None,
         )

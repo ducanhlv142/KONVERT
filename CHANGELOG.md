@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 — DWG and locked-in jobs
 
+- CAD: **DWG input** for the PDF/PNG/SVG conversion, and a new operation **DWG to DXF**. DWG is read by the ODA File Converter when the administrator installed it, otherwise by GNU LibreDWG 0.15, which is built into the worker image. The report names the reader and says when it reported problems. Tested on DWG/DXF pairs of the same drawing, versions R14 to 2018.
+- **Every job runs in its own process.** On Linux that process locks itself in with Landlock: it can read its input files, write to its own job folder and nothing else (no other users' files, no database, no Redis or other TCP connection), and so can every engine it starts. Previews are locked in the same way. `KONVERT_JOB_ISOLATION` = `auto` (default), `required` or `off`; `python -m core.sandbox` tells whether a machine supports it.
+- Cancelling a job now also stops the engine it had started (Linux).
 - CAD: text in old Vietnamese fonts (TCVN3 `.Vn*`, VNI-Windows) is converted to Unicode before drawing (option "Convert old Vietnamese fonts", on by default). Test: converted text draws pixel-identical to real Unicode text.
 
 ## 0.10.0 — Hardening

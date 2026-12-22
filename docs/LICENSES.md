@@ -19,7 +19,8 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 | python-docx, openpyxl, python-pptx | Reading Office files (fidelity checks) | MIT | |
 | Tesseract 5 + `vie`, `eng`, `osd` models | OCR (Phase 3) | Apache-2.0 | Run as a separate process per page, worker image only (Debian packages; models come from tessdata_fast). |
 | Fonts: Liberation 2, Carlito, DejaVu | Office rendering, watermarks | OFL-1.1 / Bitstream Vera-derived | Installed from Debian packages in the images. |
-| ODA File Converter | DWG ↔ DXF | Proprietary, free with restrictions | Cannot be redistributed in an image; the user downloads it. LibreDWG (GPL-3.0) is the fallback. |
+| ODA File Converter | DWG → DXF (optional) | Proprietary, free with restrictions | Not in the image and cannot be redistributed; the administrator installs it and must check that ODA's terms allow the intended (commercial) use. |
+| LibreDWG 0.15 | DWG → DXF | GPL-3.0-or-later | Separate process (`dwg2dxf`), built from the pinned source release into the worker image. Distributing the image means offering its source. |
 | FFmpeg (Debian package, with x264, x265, libvpx, LAME, Opus) | Media (Phase 4) | GPL-2.0-or-later as built by Debian | Separate process, worker image only. Redistributing the image carries GPL obligations. |
 | Calibre (Debian `calibre`) | Ebooks | GPL-3.0 | Separate process, worker image only. Redistributing the image carries GPL obligations. |
 | Pandoc (official package, 3.15) | Ebooks | GPL-2.0-or-later | Separate process, worker image only. |

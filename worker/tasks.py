@@ -14,7 +14,8 @@ from core.config import get_settings
 from core.db import Job, scrub_secrets, session_scope, utcnow
 from core.errors import KonvertError
 from core.events import publish_job_event
-from core.pipeline import run_operation
+from core.isolation import JobCrashed
+from core.isolation import run as run_isolated
 from core.registry import JobContext, get_registry, load_plugins
 from core.storage import LocalStorage
 from worker.celery_app import app
@@ -70,7 +71,7 @@ def run_job(job_id: str) -> None:
             meta = storage.read_json(fdir / "meta.json")
             inputs.append(fdir / str(meta["stored_name"]))
         ctx = JobContext(job_id=job_id, work_dir=work_dir, output_dir=out_dir, report=report)
-        outputs, fidelity = run_operation(registry, op_id, inputs, raw_params, ctx)
+        outputs, fidelity = run_isolated(registry, op_id, inputs, raw_params, ctx)
         done = _update(
             job_id,
             status="succeeded",
@@ -89,11 +90,12 @@ def run_job(job_id: str) -> None:
         _update(job_id, status="failed", error=exc.user_message)
         log.info("job %s failed: %s", job_id, type(exc).__name__)
     except Exception as exc:
+        reason = str(exc) if isinstance(exc, JobCrashed) else type(exc).__name__
         # Never leak internals to the UI; log only the exception type.
         _update(
             job_id, status="failed", error="Processing failed. Please try another file or settings."
         )
-        log.error("job %s crashed: %s", job_id, type(exc).__name__)
+        log.error("job %s crashed: %s", job_id, reason)
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
         op = get_registry().get(op_id)

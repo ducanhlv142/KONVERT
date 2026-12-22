@@ -4,7 +4,10 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 
 ## Hardening (Phase 7)
 
-- **Previews run in a child process, not in a jail.** The child has a timeout everywhere and memory/CPU limits on Linux only; on Windows (development) there is no memory cap. It runs as the same user and with the same file access as the API. An exploit of MuPDF/Pillow could still read what the API can read. A real sandbox (gVisor, nsjail, a separate container) is **not built**: it needs a Linux host with Docker, which the development machine does not have, so it could not be tested.
+- **Jobs and previews are locked in with Landlock, which is not a virtual machine.** A hijacked converter cannot read other users' files, the database or Redis, but it still talks to the same Linux kernel, so a kernel bug could be an exit. UDP is not blocked by Landlock (the worker's network has no internet). `/dev/shm` is shared between jobs, and a job may create or delete entries directly in `/tmp` (LibreOffice needs its socket there) without reading or writing files in it.
+- **Only on Linux with Landlock** (kernel 5.13 or newer; TCP is blocked from 6.7). Elsewhere, with the default `auto`, jobs still get their own process but are not locked in, and the only notice is `python -m core.sandbox`. Set `KONVERT_JOB_ISOLATION=required` on a server to refuse jobs instead. On Windows (development) there is no lock and no memory cap. Docker Desktop has not been tried.
+- **gVisor was considered and not used:** as far as we know it keeps file locks inside its sandbox, and the API and the worker share one SQLite file, so the database could be damaged.
+- **Each job starts a new Python process,** which adds start-up time (several seconds on our Windows machine; not measured on a server).
 - **The zip check trusts the sizes in the archive's directory.** A file that lies about them is stopped by Python's `zipfile`, but LibreOffice and Calibre parse archives themselves and may expand more than declared. The job time limit, the container memory limit and the worker's `mem_limit` are the second line.
 - **Only zip-based files are checked.** Other containers (gzip, 7z, rar and nested archives) are not unpacked by KONVERT and are not checked; PDFs and images rely on page and pixel caps.
 - **Passwords for protect/unlock** still pass briefly through Redis and SQLite (see Phase 1).
@@ -48,9 +51,11 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Links** are cleaned of `javascript:` targets, but the book is otherwise Pandoc's output and has not been checked with an EPUB validator such as EPUBCheck.
 - **Docker:** the image installs Debian's `calibre` and the official Pandoc 3.15 package (Debian's Pandoc fails under `--sandbox` because its data files are outside the program; checksum pinned for amd64 and arm64) and runs `--version` at build time. PDF output needs Calibre's browser engine, which is **only verified in CI on Ubuntu**, not in our image.
 
-## CAD (DXF)
+## CAD (DXF and DWG)
 
-- **DXF only.** DWG is not supported (it needs the ODA File Converter or similar).
+- **DWG is read by an external program, not by AutoCAD.** The image contains LibreDWG 0.15; it is less complete than the ODA File Converter, especially for special objects (Civil 3D, Mechanical, proxies), and it does not always notice what it skipped. The tests compare sample drawings from the LibreDWG project (R14 to 2018) with the DXF of the same drawing; **no DWG from a real project has been tried**.
+- **The ODA File Converter path is untested.** We could not run it (it may not be redistributed and was not installed); its command line follows ODA's documented arguments. The Docker image does not contain it.
+- DWG files older than R13 (1994) are not accepted or not tested, and nothing can be written back to DWG.
 - **Model space only.** Paper space layouts, title blocks drawn there, viewports and plot styles (CTB/STB) are ignored.
 - **The scale is exact for the geometry** (measured to 0.02 mm in the tests), but line weights and text are not checked against AutoCAD. Nothing has been compared with AutoCAD output at all.
 - **Fonts:** SHX fonts are replaced by system fonts, so text width and position of text can differ. Characters no font covers (for example Chinese in our manual test) become boxes and are reported. **TCVN3 and VNI text** (`.VnArial`, `VNI-Times` ...) is converted to Unicode by default (`convert_vietnamese_fonts`), and the report says how many texts were converted. Tables come from the UniKey sources and match well-known words, and converted text draws pixel-identical to real Unicode text in our test, but **no real old DXF from a Vietnamese office was available**, so it is untested on real files. Known gaps: capital tonal letters are read as capitals only when the font name ends in `H` (`.VnTimeH`), which is a naming convention, not a rule; a dimension whose drawn text block is missing from the file is not converted; other VNI/TCVN3 variants (VPS, VNI-Mac, BK HCM) are not handled; the converted text is drawn with Arial or a substitute, so widths differ from the original font.
@@ -110,7 +115,6 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Merge** keeps pages but drops document-level structure: bookmarks, AcroForm fields and named destinations of the inputs are not carried over. Split/extract/organize have the same limit for forms and bookmarks.
 - **Lossy compression** downsamples and re-encodes raster images only (PyMuPDF `rewrite_images`). Text-only PDFs shrink only through the lossless level. We evaluated Ghostscript `pdfwrite`: it re-encoded Vietnamese text so that extraction broke ("nghĩa" → "ngh)a"), whatever flags we tried, so it is not used. Each compress job re-checks extracted text and warns if it differs.
 - **Watermark / page numbers / stamps** need a Unicode TTF (DejaVu in the Docker image; `KONVERT_FONT_PATH` to override). Without one, non-ASCII text is refused rather than drawn as boxes. Stamped images are embedded as-is (JPEG/PNG), so they are not resampled; there is no opacity control for image stamps and placement is by percentage, not by dragging yet.
-- **Page thumbnails** are rendered inside the API process (cached on disk, size-capped), not in the sandboxed worker. A malicious PDF reaches the renderer there. Moving previews into the worker is on the Phase 7 hardening list.
 - **Passwords** typed for protect/unlock travel through the task queue and the job row, and are overwritten with `***` when the job ends (success, failure, cancel). They are not logged, but are briefly present in Redis and SQLite.
 - Encrypted PDFs must be unlocked first; the other operations refuse them with a clear message. Owner-only restrictions (print/copy) are advisory, as in every PDF reader.
 - Split by size is greedy and approximate (a single page larger than the limit still gets its own file). It re-saves repeatedly, so it is slow on very large files.
@@ -120,7 +124,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 ## Phase 0
 
 - No conversion engines yet; the only operation is `_debug.echo`.
-- **Sandboxing is container-level only** (non-root, read-only filesystem, no capabilities, CPU/RAM limits, worker on a network without internet). It is not a defence against a hostile file exploiting an engine. gVisor/nsjail is planned for hardening (Phase 7).
+- Sandboxing: see “Hardening” above.
 - Upload type checks detect the format and flag extension mismatches but do not yet block anything; zip-bomb limits arrive with the archive/Office plugins.
 - No user accounts. Ownership is an anonymous cookie: clearing cookies loses access to files until the TTL deletes them. Do not expose the service to untrusted users without adding auth.
 - SQLite is shared by API and worker through a volume (WAL mode). Fine for one host; use PostgreSQL for anything bigger.

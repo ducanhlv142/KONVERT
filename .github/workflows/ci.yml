@@ -25,6 +25,14 @@ jobs:
           sudo apt-get install -y ./pandoc.deb
       # veraPDF validates every PDF/A result (Java is already on the runner).
       - run: sudo env "PATH=$PATH" sh docker/install-verapdf.sh /opt/verapdf
+      # LibreDWG (reads DWG) is built from source, and its sample drawings are used by the tests.
+      - uses: actions/cache@v4
+        with:
+          path: /home/runner/libredwg
+          key: libredwg-${{ hashFiles('docker/install-libredwg.sh') }}
+      - run: |
+          test -x /home/runner/libredwg/bin/dwg2dxf || sh docker/install-libredwg.sh /home/runner/libredwg
+          sudo cp /home/runner/libredwg/bin/* /usr/local/bin/
       - run: uv sync --frozen
       - uses: actions/cache@v4
         with:
@@ -38,6 +46,8 @@ jobs:
       - run: set -o pipefail; uv run pytest -q -rf --tb=short 2>&1 | tee pytest.log
         env:
           KONVERT_MODELS_DIR: /home/runner/models
+          KONVERT_TEST_DWG_SAMPLES: /home/runner/libredwg/samples
+          KONVERT_TEST_REQUIRE_ALL: "1" # a missing sandbox or DWG reader must fail, not skip
       - if: failure()
         run: grep -E '^(FAILED|ERROR|E  )' pytest.log | head -25 | while IFS= read -r l; do echo "::error::$l"; done
 
@@ -101,6 +111,16 @@ jobs:
       - run: docker compose up -d --build --wait
         env:
           KONVERT_ENABLE_DEBUG_PLUGINS: "true" # the smoke test uses _debug.echo
+          KONVERT_JOB_ISOLATION: required # jobs fail here if the container cannot lock them in
+      - name: The sandbox works in the containers, and every engine works inside it
+        run: |
+          docker compose exec -T worker python -m core.sandbox
+          docker compose exec -T api python -m core.sandbox
+          docker compose exec -T worker python - < docker/smoke-engines.py > smoke.log 2>&1 || {
+            echo "::error::$(tail -15 smoke.log | cut -c1-300 | tr '\n' '|')"
+            exit 1
+          }
+          cat smoke.log
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }

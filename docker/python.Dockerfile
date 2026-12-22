@@ -24,8 +24,15 @@ FROM base AS api
 EXPOSE 8000
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn apps.api.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
 
+# LibreDWG reads DWG files. Built from its pinned source release.
+FROM python:3.12-slim AS libredwg
+RUN apt-get update && apt-get install -y --no-install-recommends gcc make libc6-dev curl ca-certificates xz-utils
+COPY docker/install-libredwg.sh /tmp/
+RUN sh /tmp/install-libredwg.sh /opt/libredwg
+
 FROM base AS worker
 USER root
+COPY --from=libredwg /opt/libredwg/bin/dwg2dxf /usr/local/bin/dwg2dxf
 # LibreOffice (headless Writer/Calc/Impress only). Fonts: Liberation (Arial/Times/Courier metrics),
 # Carlito (Calibri metrics), DejaVu (wide Unicode coverage). Caladea (Cambria metrics) is deliberately
 # NOT installed: it lacks many Vietnamese glyphs; the LibreOffice profile maps Cambria to Liberation Serif.
@@ -54,7 +61,7 @@ RUN arch="$(dpkg --print-architecture)" \
 COPY docker/install-verapdf.sh /tmp/install-verapdf.sh
 RUN sh /tmp/install-verapdf.sh /opt/verapdf && rm /tmp/install-verapdf.sh
 # Every program must run here, so a missing one fails the build instead of the first job.
-RUN ebook-convert --version && pandoc --version && gs --version && verapdf --version \
+RUN ebook-convert --version && pandoc --version && gs --version && verapdf --version && dwg2dxf --version \
     && python -c "import onnxruntime"
 # AI model files live in a volume; konvert must own the empty mount point so the volume is writable.
 RUN mkdir /models && chown konvert /models
