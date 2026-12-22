@@ -2,6 +2,18 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## Ebooks
+
+- **Tested on generated books and one real public book** (Truyện Kiều from Wikisource, 4.4 MB EPUB, Vietnamese): all six target formats kept 99.6 % or more of the words and the title and author. No Kindle-store book, comic or fixed-layout book was tried.
+- **Layout is not preserved** between formats: Calibre re-flows the text, so fonts, page breaks and exact styling change. PDF output is re-flowed text on A4, A5 or Letter pages, not a copy of any original layout. Check it on a real device.
+- **DRM-protected books are refused.** Calibre cannot read them and we do not try to remove DRM.
+- **PDF is not an input.** Converting a PDF into a reflowable book works poorly; use PDF to Word or OCR first.
+- **MOBI** output is the old Kindle format and drops embedded fonts and modern styling (our real book shrank from 4.5 MB in AZW3 to 0.15 MB because its four embedded fonts were removed; the cover picture stayed). **AZW3** keeps them and is the one to use for Kindles.
+- **Windows:** Calibre fails on long folder paths (about 260 characters). The server's Linux image is not affected.
+- **From a document:** the cover is a second file (JPEG or PNG). Markdown uses GitHub-style syntax (tables yes, footnotes no). Pictures that an HTML or Markdown file only points to are not included; pictures inside Word files are. The title of a Word file is read from its properties; the document's language is set from the form, not detected.
+- **Links** are cleaned of `javascript:` targets, but the book is otherwise Pandoc's output and has not been checked with an EPUB validator such as EPUBCheck.
+- **Docker:** the image installs Debian's `calibre-bin` and `pandoc` and runs `--version` at build time. PDF output needs Calibre's browser engine, which is **only verified in CI on Ubuntu**, not in our image.
+
 ## CAD (DXF)
 
 - **DXF only.** DWG is not supported (it needs the ODA File Converter or similar).

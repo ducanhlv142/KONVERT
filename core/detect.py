@@ -55,6 +55,8 @@ _EXT_MIME = {
     "mp4": "video/mp4", "mov": "video/quicktime", "wav": "audio/x-wav",
     "m4a": "audio/mp4", "mkv": "video/x-matroska", "webm": "video/webm",
     "avi": "video/x-msvideo", "mp3": "audio/mpeg", "aac": "audio/aac",
+    "mobi": "application/x-mobipocket-ebook", "azw3": "application/vnd.amazon.ebook",
+    "azw": "application/vnd.amazon.ebook", "fb2": "application/x-fictionbook+xml",
     "ogg": "audio/ogg", "opus": "audio/ogg", "oga": "audio/ogg", "m4v": "video/mp4", "flac": "audio/flac",
 }  # fmt: skip
 
@@ -68,7 +70,10 @@ class Detected:
 
 
 # Extensions that legitimately share the magic bytes of a more general format.
-_SAME_CONTAINER = {"mp4": ("m4a", "m4v", "mov"), "m4a": ("mp4",), "ogg": ("opus", "oga")}
+_SAME_CONTAINER = {
+    "mp4": ("m4a", "m4v", "mov"), "m4a": ("mp4",), "ogg": ("opus", "oga"),
+    "mobi": ("azw3", "azw"),
+}  # fmt: skip
 
 
 def detect(path: Path, claimed_name: str | None = None) -> Detected:
@@ -91,6 +96,9 @@ def detect(path: Path, claimed_name: str | None = None) -> Detected:
         return Detected(
             "svg", "image/svg+xml", "high", extension_mismatch=claimed_ext not in ("svg", "")
         )
+
+    if b"<FictionBook" in head[:2048]:
+        return Detected("fb2", "application/x-fictionbook+xml", "high")
 
     if _looks_like_dxf(head):
         return Detected("dxf", "image/vnd.dxf", "high")
@@ -124,6 +132,8 @@ def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
         return "wav", "audio/x-wav"
     if head[:4] == b"RIFF" and head[8:12] == b"AVI ":
         return "avi", "video/x-msvideo"
+    if head[60:68] in (b"BOOKMOBI", b"TEXtREAd"):  # Palm database of a Kindle book
+        return "mobi", "application/x-mobipocket-ebook"
     if head[:4] == b"\x1a\x45\xdf\xa3":  # EBML: the doctype tells WebM from Matroska
         webm = b"webm" in head[:64]
         return ("webm", "video/webm") if webm else ("mkv", "video/x-matroska")

@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # Media: FFmpeg executables (names on PATH or full paths).
     ffmpeg_cmd: str = "ffmpeg"
     ffprobe_cmd: str = "ffprobe"
+    # Ebooks: Calibre's ebook-convert and Pandoc (names on PATH or full paths).
+    calibre_cmd: str = "ebook-convert"
+    pandoc_cmd: str = "pandoc"
 
     rate_limit_per_minute: int = Field(600, ge=1)
     cors_origins: str = ""

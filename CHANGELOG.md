@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — Ebooks
+
+- `ebook.convert` (Calibre): EPUB, MOBI, AZW3, FB2, DOCX and TXT to EPUB, MOBI, AZW3, FB2, DOCX, TXT or PDF. The result is compared word by word with the original and the title is checked.
+- `ebook.from_document` (Pandoc): Word, OpenDocument, RTF, Markdown or HTML to EPUB 3 with title, author, language, table of contents, chapters and an optional cover picture (a second file).
+- Old Vietnamese text files (Windows-1258) are read and cleaned to normal UTF-8 first.
+- Pandoc runs with `--sandbox`; Markdown and HTML are rebuilt from a cleaned syntax tree (no raw HTML, no `onclick`-style attributes, no `javascript:` links). Calibre runs with its own throw-away settings folder and is not given HTML.
+- Detection: MOBI/AZW3 and FB2. New settings `KONVERT_CALIBRE_CMD`, `KONVERT_PANDOC_CMD`. Calibre and Pandoc added to the `worker` image and to CI.
+
 ## 0.6.0 — CAD (DXF)
 
 - Operation `cad.dxf_convert`: DXF model space to PDF (vector), PNG or SVG, fitted to the paper or at a fixed scale (1:1 to 1:1000) on A4-A0 or a page sized to the drawing. Output lengths are measured in the tests.

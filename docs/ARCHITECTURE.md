@@ -57,6 +57,10 @@ An operation with `per_file = True` takes one input and is repeated by the pipel
 | `core/adapters/imaging.py` | Pillow, pillow-heif | open (size cap, orientation), save per format, lossless JPEG metadata strip |
 | `core/adapters/scan.py` | OpenCV | page detection, perspective flattening, skew estimation |
 
+## Ebooks
+
+`core/adapters/calibre.py` runs `ebook-convert` / `ebook-meta` in a per-job settings folder; `core/adapters/pandoc.py` runs `pandoc --sandbox`, and Markdown/HTML go through a cleaned JSON syntax tree first. `core/adapters/proc.py` is the shared "run with a time limit and kill the whole process tree" helper. `plugins/ebook/common.py` reads the words of every format so each operation can compare input and output.
+
 ## CAD
 
 `plugins/cad/render.py` draws the DXF model space with ezdxf, then places that vector page on paper of the exact size (ezdxf truncates page sizes to whole points). PNG and SVG are made from the same PDF, so one set of measurements covers all three.
