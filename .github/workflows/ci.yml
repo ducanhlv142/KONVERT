@@ -55,29 +55,34 @@ jobs:
       - run: pnpm --filter web test
 
   # Known-vulnerability scan of the locked dependencies. Advisories appear outside our code, so
-  # this reports but never blocks a merge; read the log and update the lock files.
-  audit:
+  # these jobs report (as one annotation each) but never block a merge.
+  audit-python:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - name: Python dependencies (findings are printed as annotations)
-        run: |
+      - run: |
           uv export --frozen --no-hashes --no-emit-project -o requirements.txt
-          uvx pip-audit -r requirements.txt --disable-pip --no-deps > pip-audit.log 2>&1 || {
-            grep -vE '^\s*$' pip-audit.log | tail -25 | cut -c1-250 | while IFS= read -r l; do echo "::warning::$l"; done
+          uvx pip-audit -r requirements.txt --disable-pip --no-deps > audit.log 2>&1 || {
+            msg="$(grep -vE '^(WARNING|Downloaded|Downloading|Installed|Name |-+ )' audit.log | tail -15 | cut -c1-220 | tr '\n' '|')"
+            echo "::warning::pip-audit: ${msg}"
             exit 1
           }
+
+  audit-js:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
-      - name: JavaScript dependencies (findings are printed as annotations)
-        if: always()
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm audit --prod > pnpm-audit.log 2>&1 || {
-            grep -vE '^\s*$' pnpm-audit.log | tail -25 | cut -c1-250 | while IFS= read -r l; do echo "::warning::$l"; done
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: |
+          pnpm audit --prod > audit.log 2>&1 || {
+            msg="$(tail -25 audit.log | cut -c1-220 | tr '\n' '|')"
+            echo "::warning::pnpm audit: ${msg}"
             exit 1
           }
 
