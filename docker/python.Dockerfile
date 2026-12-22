@@ -48,8 +48,9 @@ RUN arch="$(dpkg --print-architecture)" \
     && curl -fsSL -o /tmp/pandoc.deb "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-${arch}.deb" \
     && echo "${sum}  /tmp/pandoc.deb" | sha256sum -c - \
     && apt-get update && apt-get install -y --no-install-recommends /tmp/pandoc.deb \
-    && rm -rf /var/lib/apt/lists/* /tmp/pandoc.deb \
-    && ebook-convert --version && pandoc --version
+    && rm -rf /var/lib/apt/lists/* /tmp/pandoc.deb
+# TEMPORARY DIAGNOSIS (to be replaced by a plain check once the cause is known)
+RUN { command -v ebook-convert; ebook-convert --version; echo "ebook-convert exit=$?"; command -v pandoc; pandoc --version | head -1; echo "pandoc exit=$?"; id; echo "HOME=$HOME"; } 2>&1 | tr '\n' '|' | sed 's/^/DIAG: /' && false
 USER konvert
 ENV HOME=/tmp
 CMD ["celery", "-A", "worker.celery_app", "worker", "-l", "info", "--concurrency", "2"]
