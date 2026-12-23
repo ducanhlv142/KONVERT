@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build GNU LibreDWG's converters into $1/bin and unpack its sample drawings into $1/samples.
-# The source is checked against a pinned SHA-256. Needs a C compiler, make, curl and xz.
+# The source is checked against a pinned SHA-256. Needs a C compiler, make, pkg-config, curl and xz.
 set -eu
 dest="${1:-/opt/libredwg}"
 version=0.15

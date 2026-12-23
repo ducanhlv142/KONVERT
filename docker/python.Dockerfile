@@ -26,7 +26,7 @@ CMD ["sh", "-c", "alembic upgrade head && exec uvicorn apps.api.main:app --host 
 
 # LibreDWG reads DWG files. Built from its pinned source release.
 FROM python:3.12-slim AS libredwg
-RUN apt-get update && apt-get install -y --no-install-recommends gcc make libc6-dev curl ca-certificates xz-utils
+RUN apt-get update && apt-get install -y --no-install-recommends gcc make libc6-dev pkg-config curl ca-certificates xz-utils
 COPY docker/install-libredwg.sh /tmp/
 RUN sh /tmp/install-libredwg.sh /opt/libredwg
 
