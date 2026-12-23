@@ -4,7 +4,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 
 ## Hardening (Phase 7)
 
-- **Jobs and previews are locked in with Landlock, which is not a virtual machine.** A hijacked converter cannot read other users' files, the database or Redis, but it still talks to the same Linux kernel, so a kernel bug could be an exit. UDP is not blocked by Landlock (the worker's network has no internet). `/dev/shm` is shared between jobs, and a job may create or delete entries directly in `/tmp` (LibreOffice needs its socket there) without reading or writing files in it.
+- **Jobs and previews are locked in with Landlock, which is not a virtual machine.** A hijacked converter cannot read other users' files, the database or Redis, but it still talks to the same Linux kernel, so a kernel bug could be an exit. UDP is not blocked by Landlock (the worker's network has no internet). `/dev/shm` is shared between jobs, and a job may create sockets in `/tmp` (LibreOffice needs one there; the worker removes old ones) but not read, write or delete files there.
 - **Only on Linux with Landlock** (kernel 5.13 or newer; TCP is blocked from 6.7). Elsewhere, with the default `auto`, jobs still get their own process but are not locked in, and the only notice is `python -m core.sandbox`. Set `KONVERT_JOB_ISOLATION=required` on a server to refuse jobs instead. On Windows (development) there is no lock and no memory cap. Docker Desktop has not been tried.
 - **gVisor was considered and not used:** as far as we know it keeps file locks inside its sandbox, and the API and the worker share one SQLite file, so the database could be damaged.
 - **Each job starts a new Python process,** which adds start-up time (several seconds on our Windows machine; not measured on a server).
@@ -53,7 +53,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 
 ## CAD (DXF and DWG)
 
-- **DWG is read by an external program, not by AutoCAD.** The image contains LibreDWG 0.15; it is less complete than the ODA File Converter, especially for special objects (Civil 3D, Mechanical, proxies), and it does not always notice what it skipped. The tests compare sample drawings from the LibreDWG project (R14 to 2018) with the DXF of the same drawing; **no DWG from a real project has been tried**.
+- **DWG is read by an external program, not by AutoCAD.** The image contains LibreDWG 0.15; it is less complete than the ODA File Converter, especially for special objects (Civil 3D, Mechanical, proxies), and it does not always notice what it skipped. The tests compare sample drawings from the LibreDWG project (R14 to 2018) with the DXF of the same drawing: type, layer, position and text of lines, arcs, circles, polylines, texts and block inserts are equal, and the number of objects of every type. Other objects (dimensions, hatches, splines, 3D, tables) are only counted, not compared in detail. For R14 the reference file has some objects broken up, so the count is compared with the 2000 version. **No DWG from a real project has been tried**.
 - **The ODA File Converter path is untested.** We could not run it (it may not be redistributed and was not installed); its command line follows ODA's documented arguments. The Docker image does not contain it.
 - DWG files older than R13 (1994) are not accepted or not tested, and nothing can be written back to DWG.
 - **Model space only.** Paper space layouts, title blocks drawn there, viewports and plot styles (CTB/STB) are ignored.

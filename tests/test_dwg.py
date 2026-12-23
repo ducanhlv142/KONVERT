@@ -74,7 +74,14 @@ def test_same_drawing_as_its_dxf(tmp_path: Path, name: str) -> None:
     (out,), report = run("cad.dwg_to_dxf", [SAMPLES / f"{name}.dwg"], {}, tmp_path)
     reference = SAMPLES / f"{name}.dxf"
     got, want = Counter(_shapes(out)), Counter(_shapes(reference))
-    kinds = [Counter(e.dxftype() for e in render.load(p).modelspace()) for p in (out, reference)]
+    all_kinds = reference
+    if name == "example_r14":
+        # Its DXF was saved with the table and a leader broken up into anonymous blocks (*T, *X);
+        # the DWG still has the real objects. So their number is checked against the same drawing
+        # in the 2000 format, which has them too.
+        want = Counter(s for s in want.elements() if not (s[0] == "INSERT" and "('*" in repr(s)))
+        all_kinds = SAMPLES / "example_2000.dxf"
+    kinds = [Counter(e.dxftype() for e in render.load(p).modelspace()) for p in (out, all_kinds)]
     wrong = {
         "missing": list((want - got).elements()),
         "extra": list((got - want).elements()),

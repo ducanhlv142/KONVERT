@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
@@ -23,12 +25,20 @@ def available() -> bool:
     return shutil.which(get_settings().verapdf_cmd) is not None
 
 
+def _temp_option() -> str:
+    """Java ignores TMPDIR. Without a usable temporary folder veraPDF cannot unpack the fonts in a
+    PDF and reports them as not embedded, so it gets the folder this process may write to."""
+    return f'"-Djava.io.tmpdir={tempfile.gettempdir()}"'
+
+
 def validate(path: Path, level: str) -> Verdict:
     exe = shutil.which(get_settings().verapdf_cmd)
     if exe is None:
         raise OperationFailed("PDF/A validation is not available on this server.")
     code, stdout, _stderr = proc.run_limited(
-        [exe, "-f", level, "--format", "xml", str(path)], timeout=get_settings().engine_timeout
+        [exe, "-f", level, "--format", "xml", str(path)],
+        timeout=get_settings().engine_timeout,
+        env={**os.environ, "JAVA_TOOL_OPTIONS": _temp_option()},
     )
     try:
         root = ElementTree.fromstring(stdout)  # noqa: S314 - output of our own validator run

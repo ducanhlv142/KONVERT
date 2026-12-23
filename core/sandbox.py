@@ -103,9 +103,10 @@ def restrict(*, read: Iterable[Path], write: Iterable[Path], links: Iterable[Pat
             _allow(libc, ruleset, path, (_READ | _CHANGE | _MAKE_SYM) & known)
         _allow(libc, ruleset, Path("/dev"), (_READ_FILE | _READ_DIR | _WRITE_FILE) & known)
         _allow(libc, ruleset, Path("/dev/shm"), (_READ | _CHANGE) & known)  # noqa: S108
-        # LibreOffice always puts its control socket straight into /tmp. It may do that, but it can
+        # LibreOffice always puts its control socket straight into /tmp. It may create it, but not
+        # remove it again (that right would cover everything below /tmp), so the worker does. It can
         # neither read nor write files there.
-        _allow(libc, ruleset, Path("/tmp"), _MAKE_SOCK | _REMOVE_FILE)  # noqa: S108
+        _allow(libc, ruleset, Path("/tmp"), _MAKE_SOCK)  # noqa: S108
         if libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
             raise OSError(ctypes.get_errno(), "no_new_privs")
         if libc.syscall(_RESTRICT_SELF, ruleset, 0) != 0:

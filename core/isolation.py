@@ -19,8 +19,10 @@ import json
 import logging
 import os
 import signal
+import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +93,7 @@ def run(
         child.wait(timeout=_GRACE_SECONDS)
     finally:  # also on a time limit, which arrives here as an exception
         _stop(child)
+        _remove_old_sockets()
     if answer is None:
         raise JobCrashed(f"exit code {child.returncode}")
     if "error" in answer:
@@ -132,6 +135,19 @@ def _outputs(names: object, folder: Path) -> list[Path]:
             raise JobCrashed("unexpected output")
         found.append(path)
     return found
+
+
+def _remove_old_sockets(folder: Path = Path("/tmp")) -> None:  # noqa: S108
+    """LibreOffice cannot remove its control socket from inside the sandbox. Do it for jobs that
+    must be over by now; a younger socket may belong to a job that is still running."""
+    if sys.platform == "win32":
+        return
+    oldest = time.time() - get_settings().job_time_limit - 60
+    for path in folder.glob(f"OSL_PIPE_{os.getuid()}_*"):
+        with contextlib.suppress(OSError):
+            info = path.lstat()
+            if stat.S_ISSOCK(info.st_mode) and info.st_mtime < oldest:
+                path.unlink()
 
 
 def _stop(child: subprocess.Popen[bytes]) -> None:

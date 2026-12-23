@@ -232,6 +232,20 @@ def test_the_job_is_not_told_where_the_database_is(monkeypatch: pytest.MonkeyPat
     assert not {"KONVERT_REDIS_URL", "KONVERT_DATABASE_URL", "KONVERT_DATA_DIR"} & set(env)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix sockets")
+def test_only_old_office_sockets_are_removed(tmp_path: Path) -> None:
+    prefix = f"OSL_PIPE_{os.getuid()}_"  # type: ignore[attr-defined, unused-ignore]
+    with contextlib.chdir(tmp_path):  # socket paths have a short maximum length
+        for name in (prefix + "old", prefix + "new", "other"):
+            with socket.socket(socket.AF_UNIX) as s:  # type: ignore[attr-defined, unused-ignore]
+                s.bind(name)
+    (tmp_path / (prefix + "file")).write_text("not a socket")
+    for name in (prefix + "old", prefix + "file", "other"):
+        os.utime(tmp_path / name, (0, 0))
+    isolation._remove_old_sockets(tmp_path)
+    assert {p.name for p in tmp_path.iterdir()} == {prefix + "new", prefix + "file", "other"}
+
+
 def test_required_refuses_without_landlock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(get_settings(), "job_isolation", "required")
     monkeypatch.setattr(sandbox, "abi", lambda: 0)
