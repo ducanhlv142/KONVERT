@@ -47,6 +47,9 @@ _SYSTEM = (
 )  # fmt: skip
 
 
+active = 0  # the ABI this process is restricted with; 0 when it is not
+
+
 class _RulesetAttr(ctypes.Structure):
     _fields_ = [
         ("fs", ctypes.c_uint64),
@@ -113,6 +116,8 @@ def restrict(*, read: Iterable[Path], write: Iterable[Path], links: Iterable[Pat
             raise OSError(ctypes.get_errno(), "landlock_restrict_self")
     finally:
         os.close(ruleset)
+    global active
+    active = version
     return version
 
 

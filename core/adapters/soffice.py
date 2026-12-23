@@ -15,8 +15,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
+from core import sandbox
 from core.config import get_settings
 from core.errors import OperationFailed
 
@@ -81,15 +83,36 @@ def convert(src: Path, src_ext: str, target: str, out_dir: Path, work_dir: Path)
     out_dir.mkdir(parents=True, exist_ok=True)
     staging = work_dir / "lo-out"
     staging.mkdir(exist_ok=True)
-    profile = work_dir / "lo-profile"
-    _write_profile(profile)
     neutral = work_dir / f"input.{src_ext}"
     shutil.copyfile(src, neutral)
 
+    # A new folder each time: LibreOffice names its control socket after it, and inside the sandbox
+    # an old socket cannot be removed, so the same name would not work twice.
+    profile = Path(tempfile.mkdtemp(prefix="lo-", dir=work_dir))
+    _write_profile(profile)
+    try:
+        _run(exe, profile, target, staging, neutral, work_dir)
+        if sandbox.active and not any(staging.iterdir()):
+            # With a new profile LibreOffice restarts itself once, under the same name, which fails
+            # for that reason. The profile is ready now, so it starts directly from a new place.
+            profile = profile.rename(profile.with_name(profile.name + "-2"))
+            _run(exe, profile, target, staging, neutral, work_dir)
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
+
+    produced = next(iter(staging.glob(f"input.{target}")), None)
+    if produced is None or produced.stat().st_size == 0:
+        raise OperationFailed("This file could not be converted. It may be damaged or unsupported.")
+    final = out_dir / f"{_safe_stem(src)}.{target}"
+    shutil.move(produced, final)
+    return final
+
+
+def _run(exe: str, profile: Path, target: str, staging: Path, src: Path, work_dir: Path) -> None:
     cmd = [
         exe, "--headless", "--norestore", "--nolockcheck", "--nodefault", "--nofirststartwizard",
         "--nologo", f"-env:UserInstallation={profile.as_uri()}",
-        "--convert-to", FILTERS[target] or target, "--outdir", str(staging), str(neutral),
+        "--convert-to", FILTERS[target] or target, "--outdir", str(staging), str(src),
     ]  # fmt: skip
     env = {**os.environ, "HOME": str(work_dir), "SAL_USE_VCLPLUGIN": "svp"}
     proc = subprocess.Popen(  # noqa: S603
@@ -102,14 +125,6 @@ def convert(src: Path, src_ext: str, target: str, out_dir: Path, work_dir: Path)
         raise OperationFailed("The conversion took too long and was stopped.") from exc
     finally:
         _kill_group(proc)  # LibreOffice sometimes leaves its worker (oosplash/soffice.bin) behind
-        shutil.rmtree(profile, ignore_errors=True)
-
-    produced = next(iter(staging.glob(f"input.{target}")), None)
-    if produced is None or produced.stat().st_size == 0:
-        raise OperationFailed("This file could not be converted. It may be damaged or unsupported.")
-    final = out_dir / f"{_safe_stem(src)}.{target}"
-    shutil.move(produced, final)
-    return final
 
 
 def _safe_stem(src: Path) -> str:
