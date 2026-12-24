@@ -11,6 +11,25 @@ async function download(page: Page): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** Google cannot be used in a test, so only the server's answer about the account is replaced. */
+const account = (page: Page, me: object) =>
+  page.route("**/api/auth/me", (r) => r.fulfill({ json: { login_available: true, login_required: true, user: null, ...me } }));
+
+test("sign-in page, its messages, and the signed-in header", async ({ page }) => {
+  await account(page, {});
+  await page.goto("/?login=not_allowed");
+  await expect(page.getByTestId("google-login")).toHaveAttribute("href", "/api/auth/google/login");
+  await expect(page.getByRole("alert").first()).toContainText("not allowed");
+  await expect(page).toHaveURL(/\/$/); // the reason does not stay in the address
+  await expect(page.getByTestId("file-input")).toHaveCount(0);
+
+  await page.unroute("**/api/auth/me");
+  await account(page, { user: { name: "Nguyễn Văn Ấn", email: "an@example.com", picture: "" } });
+  await page.goto("/");
+  await expect(page.getByText("Nguyễn Văn Ấn")).toBeVisible();
+  await expect(page.getByTestId("file-input")).toHaveCount(1);
+});
+
 const run = (page: Page) => page.getByRole("button", { name: /^(Run|Chạy)$/ }).click();
 const done = (page: Page) => expect(page.getByTestId("job-status")).toContainText(/Done|Hoàn tất/, { timeout: 30_000 });
 

@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from apps.api.routes import files, health, jobs, operations, uploads
+from apps.api.routes import auth, files, health, jobs, operations, uploads
 from apps.api.security import RateLimit, SecurityHeaders
 from core.config import get_settings
 from core.errors import KonvertError
@@ -56,7 +56,7 @@ def create_app() -> FastAPI:
     async def _domain_error(_req: Request, exc: KonvertError) -> JSONResponse:
         return JSONResponse({"detail": exc.user_message}, status_code=exc.status_code)
 
-    for module in (health, operations, uploads, files, jobs):
+    for module in (health, auth, operations, uploads, files, jobs):
         app.include_router(module.router, prefix="/api")
     return app
 

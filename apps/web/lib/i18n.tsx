@@ -45,6 +45,13 @@ const dict = {
     batchHint: "Áp dụng riêng cho từng file; nhiều kết quả sẽ được tải về dưới dạng ZIP.",
     mergeOrder: "Thứ tự file = thứ tự gộp. Với “Chèn ảnh”, hãy đặt PDF trước, ảnh sau.",
     qualityNote: "Kết quả",
+    signInGoogle: "Đăng nhập bằng Google",
+    signOut: "Đăng xuất",
+    signInTitle: "Đăng nhập để bắt đầu",
+    signInWhy: "Mỗi tài khoản có không gian riêng: chỉ bạn thấy file và lịch sử của mình.",
+    login_failed: "Đăng nhập không thành công. Hãy thử lại.",
+    login_cancelled: "Bạn đã huỷ đăng nhập.",
+    login_not_allowed: "Tài khoản Google này chưa được cấp quyền dùng KONVERT.",
   },
   en: {
     tagline: "One place for every file. Private, runs on your own machine.",
@@ -86,6 +93,13 @@ const dict = {
     batchHint: "Applied to each file separately; several results download as a ZIP.",
     mergeOrder: "File order = merge order. For “Stamp image”, put the PDF first and the image second.",
     qualityNote: "Result",
+    signInGoogle: "Sign in with Google",
+    signOut: "Sign out",
+    signInTitle: "Sign in to start",
+    signInWhy: "Every account has its own space: only you see your files and history.",
+    login_failed: "Signing in did not work. Please try again.",
+    login_cancelled: "Signing in was cancelled.",
+    login_not_allowed: "This Google account is not allowed to use KONVERT.",
   },
 } as const;
 

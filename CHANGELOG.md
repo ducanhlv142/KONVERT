@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 — Sign in with Google
+
+- **Sign in with Google** (optional to set up, see README): files and jobs belong to the account, on every browser it is used in. `KONVERT_LOGIN_REQUIRED` and `KONVERT_ALLOWED_EMAILS` (addresses and `@domains`) decide who may use the server; the list also applies to people already signed in.
+- New tables `users` and `login_sessions` (migration 0002, applied at start).
+- Cookies are marked Secure when `KONVERT_PUBLIC_URL` is https.
+- When Redis is unreachable, the rate limiter no longer makes every request wait for the connection to fail.
+
 ## 0.11.0 — DWG and locked-in jobs
 
 - CAD: **DWG input** for the PDF/PNG/SVG conversion, and a new operation **DWG to DXF**. DWG is read by the ODA File Converter when the administrator installed it, otherwise by GNU LibreDWG 0.15, which is built into the worker image. The report names the reader and says when it reported problems. Tested on DWG/DXF pairs of the same drawing, versions R14 to 2018.

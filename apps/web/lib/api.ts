@@ -55,7 +55,23 @@ export type Job = {
 
 export const TERMINAL: JobStatus[] = ["succeeded", "failed", "cancelled", "expired"];
 
-export class ApiError extends Error {}
+export type Me = {
+  login_available: boolean;
+  login_required: boolean;
+  user: { name: string; email: string; picture: string } | null;
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+  ) {
+    super(message);
+  }
+}
+
+/** Fired when the server no longer accepts the session, so the page can ask to sign in again. */
+export const SIGNED_OUT = "konvert:signed-out";
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -64,7 +80,8 @@ async function json<T>(res: Response): Promise<T> {
       const body = await res.json();
       if (typeof body.detail === "string") detail = body.detail;
     } catch {}
-    throw new ApiError(detail);
+    if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
+    throw new ApiError(detail, res.status);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
@@ -75,6 +92,16 @@ const post = (url: string, body?: unknown) =>
     headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+
+export const LOGIN_URL = "/api/auth/google/login";
+
+export async function getMe(): Promise<Me> {
+  return json(await fetch("/api/auth/me"));
+}
+
+export async function logout(): Promise<void> {
+  await json(await post("/api/auth/logout"));
+}
 
 export async function listOperations(): Promise<Operation[]> {
   return json(await fetch("/api/operations"));

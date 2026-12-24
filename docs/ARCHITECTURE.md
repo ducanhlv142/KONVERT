@@ -77,6 +77,10 @@ An operation with `per_file = True` takes one input and is repeated by the pipel
 
 `core/adapters/tesseract.py` runs one Tesseract process per page and gets, in one pass, a text-only PDF page (invisible GlyphLessFont text), per-word confidences (TSV) and plain text. `plugins/ocr/engine.py` renders pages with PyMuPDF (main thread), recognises them in a small thread pool (`KONVERT_OCR_WORKERS`), and lays each text layer over the original page with `show_pdf_page`. The page's own images and drawings are never re-encoded; orientation fixes are applied through `/Rotate` only. Pages with visible text are never OCR'd; `redo` mode strips an old invisible layer (redaction that removes text only) before OCR.
 
+## Accounts
+
+`apps/api/google.py` does the OpenID Connect code flow (PKCE, state and nonce in a 10-minute HttpOnly cookie); `core/accounts.py` keeps users and sessions. The browser gets a random session cookie, the database only its SHA-256. `apps/api/security.py::get_owner` is the single place that decides who a request belongs to: `user:<id>`, or an anonymous browser id when signing in is off or optional. Every route that touches files or jobs depends on it. Google's client secret is only given to the `api` container.
+
 ## Job isolation
 
 The worker never opens a user's file. `core/isolation.py` starts one process per job (`python -m core.isolation`), passes the request through stdin and reads progress and the result as JSON lines. The child calls `sandbox.restrict` (`core/sandbox.py`, Landlock through ctypes) before it imports a plugin, so plugins and the engines they start inherit the limits. It does not get the database or Redis address. The parent accepts only plain files directly in the job folder as results. The time limit and cancellation send SIGTERM, which unwinds through the adapters so they stop their engines.

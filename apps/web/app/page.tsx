@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Download, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { FileDrop } from "@/components/file-drop";
+import { GoogleButton } from "@/components/google-button";
 import { PageGrid } from "@/components/page-grid";
 import { SchemaForm, defaultsFor, type Params } from "@/components/schema-form";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import {
   type Operation,
   previewUrl,
 } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { initialPages, move, type PageItem } from "@/lib/pages";
 import { cn, formatBytes } from "@/lib/utils";
@@ -33,6 +35,7 @@ const ORGANIZE = "pdf.organize";
 
 export default function Home() {
   const { t, lang, setLang } = useI18n();
+  const { me, problem, mustSignIn, signOut } = useAuth();
   const [ops, setOps] = useState<Operation[]>([]);
   const [opId, setOpId] = useState("");
   const [params, setParams] = useState<Params>({});
@@ -125,12 +128,37 @@ export default function Home() {
           <h1 className="text-3xl font-bold tracking-tight">KONVERT</h1>
           <p className="text-neutral-600 dark:text-neutral-400">{t("tagline")}</p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => setLang(lang === "vi" ? "en" : "vi")} aria-label="Language">
-          {lang === "vi" ? "EN" : "VI"}
-        </Button>
+        <div className="flex items-center gap-2 text-sm">
+          {me?.user && (
+            <>
+              <span title={me.user.email}>{me.user.name}</span>
+              <Button variant="ghost" size="sm" onClick={() => signOut().catch((e: Error) => setError(e.message))}>
+                {t("signOut")}
+              </Button>
+            </>
+          )}
+          {me?.login_available && !me.user && !mustSignIn && <GoogleButton />}
+          <Button variant="outline" size="sm" onClick={() => setLang(lang === "vi" ? "en" : "vi")} aria-label="Language">
+            {lang === "vi" ? "EN" : "VI"}
+          </Button>
+        </div>
       </header>
 
-      <FileDrop onFiles={onFiles} busy={pending.length > 0} />
+      {problem && !me?.user && (
+        <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          {t(`login_${problem}`)}
+        </p>
+      )}
+
+      {mustSignIn ? (
+        <section className="grid justify-items-center gap-4 rounded-xl border border-neutral-200 p-10 text-center dark:border-neutral-800">
+          <h2 className="text-xl font-semibold">{t("signInTitle")}</h2>
+          <p className="text-sm text-neutral-500">{t("signInWhy")}</p>
+          <GoogleButton />
+        </section>
+      ) : (
+        <FileDrop onFiles={onFiles} busy={pending.length > 0} />
+      )}
 
       {(pending.length > 0 || files.length > 0) && (
         <section aria-label={t("files")} className="grid gap-2">

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
+import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
 
 import "./globals.css";
@@ -17,7 +18,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <I18nProvider>{children}</I18nProvider>
+        <I18nProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </I18nProvider>
         {/* KUVKO brand v1.0.0: github.com/ducanhlv142/kuvko-brand */}
         <footer className="flex items-center justify-center gap-2 px-4 pb-8 pt-2 text-sm text-neutral-500">
           <span>by KUVKO</span>

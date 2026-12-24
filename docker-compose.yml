@@ -43,7 +43,15 @@ services:
 
   api:
     build: { context: ., dockerfile: docker/python.Dockerfile, target: api }
-    environment: *python-env
+    environment:
+      <<: *python-env
+      # Sign in with Google. Only this container gets the secret.
+      KONVERT_PUBLIC_URL: ${KONVERT_PUBLIC_URL:-http://localhost:3000}
+      KONVERT_GOOGLE_CLIENT_ID: ${KONVERT_GOOGLE_CLIENT_ID:-}
+      KONVERT_GOOGLE_CLIENT_SECRET: ${KONVERT_GOOGLE_CLIENT_SECRET:-}
+      KONVERT_LOGIN_REQUIRED: ${KONVERT_LOGIN_REQUIRED:-true}
+      KONVERT_ALLOWED_EMAILS: ${KONVERT_ALLOWED_EMAILS:-}
+      KONVERT_SESSION_DAYS: ${KONVERT_SESSION_DAYS:-30}
     volumes: [data:/data]
     networks: [backend, edge]
     depends_on:

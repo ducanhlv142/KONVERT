@@ -36,7 +36,12 @@ log = logging.getLogger("konvert.isolation")
 
 _ROOT = Path(__file__).resolve().parents[1]
 _MAX_LINE = 4 * 1024 * 1024
-_HIDDEN = ("KONVERT_REDIS_URL", "KONVERT_DATABASE_URL", "KONVERT_DATA_DIR")
+_HIDDEN = (
+    "KONVERT_REDIS_URL",
+    "KONVERT_DATABASE_URL",
+    "KONVERT_DATA_DIR",
+    "KONVERT_GOOGLE_CLIENT_SECRET",
+)
 _GRACE_SECONDS = 10
 
 

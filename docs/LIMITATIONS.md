@@ -13,7 +13,9 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Passwords for protect/unlock** still pass briefly through Redis and SQLite (see Phase 1).
 - **Known advisory, no fix yet (2026-12-22):** the CI audit reports Pillow 13.0.0 for CVE-2026-137940 (integer overflow in `ImageMath`, CVSS about 5). 13.0.0 was the newest release on PyPI at the time, so there was nothing to upgrade to. KONVERT never calls `ImageMath` (checked by search), so the code path is not reachable; upgrade Pillow when 13.1 or later is out. The JavaScript audit found two moderate PostCSS advisories (pulled in by `next`, which pins 8.4.31); fixed by a pnpm override to 8.5.23 or later (`pnpm-workspace.yaml`), after which `pnpm audit --prod` reports nothing. On Windows without developer mode `next build` still compiles but fails to copy the `standalone` output (EPERM on symlinks); Linux/CI is unaffected.
 - **Dependency audit is advisory.** The CI job reports known vulnerabilities but never blocks a merge; someone has to read it.
-- **No accounts** (see Phase 0): anyone who can reach the service can use it. Put authentication in front of it before exposing it.
+- **Accounts are Google only, and off until configured.** Without `KONVERT_GOOGLE_CLIENT_ID` and `KONVERT_GOOGLE_CLIENT_SECRET`, anyone who can reach the service can use it. With them, an empty `KONVERT_ALLOWED_EMAILS` lets in every Google account.
+- **Signing in has not been tried with a real Google account:** that needs a client id only the owner of the project can create. Tests replace Google's answer; CI checks that the redirect leaves for Google and that Google's real token endpoint is reached (and refuses the test's made-up code).
+- **What is stored about a user:** Google's account id, address, name, picture address and sign-in time, until someone deletes the row; there is no button for that yet. Files and results are still deleted after the TTL. No per-user quotas, no administrator page, no "sign out everywhere".
 - **Not measured:** behaviour under real concurrent load, and background removal inside the containers (the CI container test runs Office, PDF/A, ebook, OCR, picture, CAD, DWG and media jobs and a preview while locked in, but has no model files).
 
 ## PDF/A
@@ -126,7 +128,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - No conversion engines yet; the only operation is `_debug.echo`.
 - Sandboxing: see “Hardening” above.
 - Upload type checks detect the format and flag extension mismatches but do not yet block anything; zip-bomb limits arrive with the archive/Office plugins.
-- No user accounts. Ownership is an anonymous cookie: clearing cookies loses access to files until the TTL deletes them. Do not expose the service to untrusted users without adding auth.
+- Without signing in, ownership is an anonymous cookie: clearing cookies loses access to files until the TTL deletes them. Files uploaded before signing in do not move to the account.
 - SQLite is shared by API and worker through a volume (WAL mode). Fine for one host; use PostgreSQL for anything bigger.
 - Behind a reverse proxy, disable response buffering for `/api/jobs/*/events` (we send `X-Accel-Buffering: no`; other proxies may need their own setting).
 - The Docker images are built and smoke-tested in CI; they have not been run on a real host by hand.

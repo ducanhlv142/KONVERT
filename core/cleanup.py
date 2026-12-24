@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
+from core.accounts import remove_expired_sessions
 from core.config import get_settings
 from core.db import ACTIVE_STATES, Job, session_scope, utcnow
 from core.storage import LocalStorage
@@ -37,6 +38,7 @@ def cleanup_expired(storage: LocalStorage | None = None) -> list[str]:
             job.outputs = []
             removed.append(f"jobs/{job.id}")
 
+    remove_expired_sessions()
     removed += storage.purge_expired(settings.ttl_seconds, protected)
     return removed
 

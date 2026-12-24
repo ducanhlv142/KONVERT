@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, CAD, media, ebooks — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: DWG and locked-in jobs, v0.11.0.** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: sign in with Google, v0.12.0.** See `docs/LIMITATIONS.md`.
 
 ## Run
 
@@ -24,6 +24,23 @@ Open http://localhost:3000, drop a PDF, pick an operation, run, download.
 **CAD:** DWG/DXF → PDF, PNG, SVG at a fixed scale, DWG → DXF, old Vietnamese fonts (TCVN3, VNI) read as Unicode.
 
 **PDF tools:** merge · split · rotate · reorder/delete pages (thumbnail grid) · extract · compress (lossless or lossy) · password · watermark · page numbers · stamp image · images ↔ PDF.
+
+### Sign in with Google
+
+Without this step KONVERT has no accounts: everybody who can reach the address can use it (each browser sees only its own files). To require a Google account:
+
+1. In the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create a project, fill in the consent screen (scopes `openid`, `email`, `profile` are enough) and create an **OAuth client ID** of type *Web application*.
+2. Add the redirect URI `<address>/api/auth/google/callback`, for example `http://localhost:3000/api/auth/google/callback`. Google accepts `http://` only for localhost; any other address needs HTTPS.
+3. Put the values into `.env` (never commit them) and run `docker compose up -d` again:
+
+```
+KONVERT_PUBLIC_URL=http://localhost:3000
+KONVERT_GOOGLE_CLIENT_ID=...
+KONVERT_GOOGLE_CLIENT_SECRET=...
+KONVERT_ALLOWED_EMAILS=you@gmail.com,@your-company.com
+```
+
+`KONVERT_ALLOWED_EMAILS` empty lets **every** Google account in. `KONVERT_LOGIN_REQUIRED=false` makes signing in optional.
 
 ### Is this machine able to lock jobs in?
 

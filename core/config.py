@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -62,10 +62,25 @@ class Settings(BaseSettings):
     # AI models (ONNX files such as U²-Net) are installed here by an administrator, never fetched silently.
     models_dir: str = ""
 
+    # Sign in with Google (off while the client id or secret is empty). The address people open,
+    # without a path; Google must know <public_url>/api/auth/google/callback as redirect URI.
+    public_url: str = "http://localhost:3000"
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+    # With Google set up: true = nothing works without signing in, false = signing in is optional.
+    login_required: bool = True
+    # Comma-separated addresses and @domains that may sign in. Empty = every Google account.
+    allowed_emails: str = ""
+    session_days: int = Field(30, ge=1, le=365)
+
     rate_limit_per_minute: int = Field(600, ge=1)
     cors_origins: str = ""
     cookie_secure: bool = False
     enable_debug_plugins: bool = False
+
+    @property
+    def login_available(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret.get_secret_value())
 
     @property
     def cors_origin_list(self) -> list[str]:
