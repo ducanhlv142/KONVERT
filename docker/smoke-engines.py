@@ -1,6 +1,10 @@
-"""Run inside the worker container: every engine must work while locked in (see core/isolation.py)."""
+"""Run inside the worker container: the engines must work while locked in (see core/isolation.py).
+
+The DWG file is given by its path. Not covered: background removal, which needs the model files.
+"""
 
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -55,5 +59,15 @@ drawing.modelspace().add_line((0, 0), (100, 50))
 drawing.modelspace().add_text(text, height=5)
 drawing.saveas(root / "a.dxf")
 job("cad.dxf_convert", root / "a.dxf", {})
+converted = job("cad.dwg_to_dxf", Path(sys.argv[1]), {})
+assert len(ezdxf.readfile(converted).modelspace()) > 0
+job("cad.dxf_convert", Path(sys.argv[1]), {})
+
+clip = root / "a.mp4"
+subprocess.run(  # noqa: S603
+    ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=1:s=160x120", str(clip)],  # noqa: S607
+    check=True,
+)
+job("media.to_gif", clip, {})
 shutil.rmtree(root)
 sys.exit(0)

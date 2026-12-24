@@ -14,7 +14,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Known advisory, no fix yet (2026-12-22):** the CI audit reports Pillow 13.0.0 for CVE-2026-137940 (integer overflow in `ImageMath`, CVSS about 5). 13.0.0 was the newest release on PyPI at the time, so there was nothing to upgrade to. KONVERT never calls `ImageMath` (checked by search), so the code path is not reachable; upgrade Pillow when 13.1 or later is out. The JavaScript audit found two moderate PostCSS advisories (pulled in by `next`, which pins 8.4.31); fixed by a pnpm override to 8.5.23 or later (`pnpm-workspace.yaml`), after which `pnpm audit --prod` reports nothing. On Windows without developer mode `next build` still compiles but fails to copy the `standalone` output (EPERM on symlinks); Linux/CI is unaffected.
 - **Dependency audit is advisory.** The CI job reports known vulnerabilities but never blocks a merge; someone has to read it.
 - **No accounts** (see Phase 0): anyone who can reach the service can use it. Put authentication in front of it before exposing it.
-- **Not measured:** behaviour under real concurrent load, and the read-only container with the new child process (the CI end-to-end job starts the containers but does not request a preview).
+- **Not measured:** behaviour under real concurrent load, and background removal inside the containers (the CI container test runs Office, PDF/A, ebook, OCR, picture, CAD, DWG and media jobs and a preview while locked in, but has no model files).
 
 ## PDF/A
 

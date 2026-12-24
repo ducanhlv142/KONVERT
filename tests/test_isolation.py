@@ -26,6 +26,7 @@ from tests.pdfkit import make_pdf, nfc, page_texts
 from tests.test_ai import make_photo
 from tests.test_ai import needs_fast as needs_model
 from tests.test_cad import make_dxf
+from tests.test_dwg import SAMPLES, needs_reader
 from tests.test_ebook import make_epub, needs_pandoc
 from tests.test_media import clip
 from tests.test_ocr import needs_tesseract, scan_pdf, text_image
@@ -134,6 +135,13 @@ def test_image(tmp_path: Path) -> None:
 def test_cad(tmp_path: Path) -> None:
     (out,), report = job("cad.dxf_convert", make_dxf(tmp_path / "a.dxf"), {}, tmp_path)
     assert report.ok and pymupdf.open(out).page_count == 1
+
+
+@needs_reader
+def test_dwg(tmp_path: Path) -> None:
+    (out,), report = job("cad.dwg_to_dxf", SAMPLES / "example_2018.dwg", {}, tmp_path)
+    assert report.ok, report.warnings
+    assert out.name == "example_2018.dxf" and report.details["objects_in_model_space"] == 68
 
 
 @pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice not installed")
