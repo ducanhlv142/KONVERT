@@ -256,3 +256,14 @@ def test_cleanup_expires_stuck_active_jobs(client) -> None:  # type: ignore[no-u
     assert not d.exists()
     with session_scope() as db:
         assert db.get(Job, jid).status == "failed"  # type: ignore[union-attr]
+
+
+def test_only_uploading_starts_a_session(client) -> None:  # type: ignore[no-untyped-def]
+    """The page asks for the history while the first file is on its way: one session, not two."""
+    client.cookies.clear()
+    history = client.get("/api/jobs")
+    assert history.json() == [] and "set-cookie" not in history.headers
+    begun = client.post("/api/uploads", json={"filename": "a.txt", "size": 1})
+    assert begun.status_code == 200 and "konvert_sid=" in begun.headers["set-cookie"]
+    again = client.post("/api/uploads", json={"filename": "b.txt", "size": 1})
+    assert "set-cookie" not in again.headers

@@ -30,6 +30,8 @@ const op = (id: string, input_types: string[], min = 1, max: number | null = 1):
   group: "pdf",
   input_types,
   output_types: [],
+  inputs: [],
+  outputs: [],
   min_inputs: min,
   max_inputs: max,
   params_schema: {},

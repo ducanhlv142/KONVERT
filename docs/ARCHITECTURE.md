@@ -33,6 +33,7 @@ class Params(BaseModel): ...
 class MyOp:
     id = "pdf.compress"
     title = "Compress PDF"
+    title_vi = "Nén PDF"
     group = "pdf"
     input_types = ["application/pdf"]
     output_types = ["application/pdf"]
@@ -43,6 +44,12 @@ class MyOp:
 ```
 
 The registry finds it on startup, `GET /api/operations` publishes its JSON Schema, and the web form is generated from that schema. Folders starting with `_` are loaded only when `KONVERT_ENABLE_DEBUG_PLUGINS=true`.
+
+The page shows titles, options and messages in English until they are translated: `title_vi` in the operation, options in `apps/web/lib/terms.vi.json`, choices in `choices.json` and messages in `messages.vi.json`. `tests/test_translations.py` reads the sources and names whatever is missing.
+
+## Web page
+
+A new operation needs no code in `apps/web`; only the page organiser, a note about locked PDFs and the nicer icons know operations by name. `/api/operations` tells it the title, group, accepted and produced file types and the options as JSON Schema; `components/schema-form.tsx` draws the options, `lib/tools.ts` does the search, the order of the groups and the formats on the board. A group it does not know still appears, after the others. Colours are the variables at the top of `app/globals.css`; a small script in `app/layout.tsx` sets the theme before the first paint.
 
 ## Batch (`per_file`)
 

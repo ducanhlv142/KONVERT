@@ -30,6 +30,7 @@ test("sign-in page, its messages, and the signed-in header", async ({ page }) =>
   await expect(page.getByTestId("file-input")).toHaveCount(1);
 });
 
+const pick = (page: Page, tool: string) => page.getByTestId(`tool-${tool}`).click();
 const run = (page: Page) => page.getByRole("button", { name: /^(Run|Chạy)$/ }).click();
 const done = (page: Page) => expect(page.getByTestId("job-status")).toContainText(/Done|Hoàn tất/, { timeout: 30_000 });
 
@@ -38,7 +39,7 @@ test("debug echo: upload -> job -> download byte-exact", async ({ page }) => {
   const content = "Xin chào, Việt Nam! ".repeat(1000);
   await page.getByTestId("file-input").setInputFiles({ name: "viet.txt", mimeType: "text/plain", buffer: Buffer.from(content) });
   await expect(page.getByText("viet.txt")).toBeVisible();
-  await page.getByTestId("operation-select").selectOption({ label: "Echo (debug)" });
+  await pick(page, "_debug.echo");
   await run(page);
   await done(page);
   expect((await download(page)).toString("utf-8")).toBe(content);
@@ -48,7 +49,7 @@ test("organize pages: reorder + delete, result has the right page count", async 
   await page.goto("/");
   await page.getByTestId("file-input").setInputFiles(fixture);
   await expect(page.getByTestId("file-row")).toContainText("3 pages");
-  await page.getByTestId("operation-select").selectOption({ label: "Reorder, rotate or delete pages" });
+  await pick(page, "pdf.organize");
 
   const grid = page.getByTestId("page-grid");
   await expect(grid.locator("img")).toHaveCount(3);
@@ -74,7 +75,7 @@ test("merge two PDFs, then the add-password form hides the password", async ({ p
   await expect(page.getByTestId("file-row")).toHaveCount(1);
   await page.getByTestId("file-input").setInputFiles([fixture]);
   await expect(page.getByTestId("file-row")).toHaveCount(2);
-  await page.getByTestId("operation-select").selectOption({ label: "Merge PDFs" });
+  await pick(page, "pdf.merge");
   await run(page);
   await done(page);
   const merged = await download(page);
@@ -82,7 +83,7 @@ test("merge two PDFs, then the add-password form hides the password", async ({ p
   await page.getByTestId("file-input").setInputFiles({ name: "merged.pdf", mimeType: "application/pdf", buffer: merged });
   await expect(page.getByTestId("file-row")).toContainText("6 pages");
 
-  await page.getByTestId("operation-select").selectOption({ label: "Add password" });
+  await pick(page, "pdf.protect");
   const pw = page.getByLabel("Password to open");
   await expect(pw).toHaveAttribute("type", "password");
   await pw.fill("bí-mật-123");
@@ -110,12 +111,64 @@ test("batch: convert several images to WebP and download a ZIP", async ({ page }
   ]);
   await expect(page.getByTestId("file-row")).toHaveCount(2);
   await expect.poll(() => page.getByTestId("file-row").first().locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
-  await page.getByTestId("operation-select").selectOption({ label: "Convert image format" });
-  await page.getByLabel(/Convert to|Chuyển sang/i).selectOption("webp");
+  await pick(page, "image.convert");
+  await page.locator("label").filter({ hasText: /^WEBP$/ }).click();
+  await expect(page.getByRole("radio", { name: "WEBP" })).toBeChecked();
   await run(page);
   await done(page);
   const zip = await download(page);
   expect(zip.subarray(0, 2).toString()).toBe("PK");
   const names = zip.toString("latin1");
   expect(names).toContain(".webp");
+});
+
+test("find a tool first, give the file later, see it in the recent results", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("tool-search").fill("png sang jpg"); // Vietnamese filler word, any language
+  await pick(page, "image.convert");
+  await expect(page.getByTestId("wanted")).toContainText("Convert image format");
+  await page.getByTestId("file-input").setInputFiles({ name: "ảnh.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("radio", { name: "JPG" })).toBeChecked(); // as typed in the search
+  await run(page);
+  await done(page);
+  await expect(page.getByTestId("board")).toHaveAttribute("data-state", "done");
+
+  await page.reload();
+  const recent = page.getByTestId("history").getByRole("listitem").first();
+  await expect(recent).toContainText("ảnh.jpg");
+  await recent.getByRole("button", { name: "Delete now" }).click();
+  await expect(page.getByText("ảnh.jpg")).toHaveCount(0);
+});
+
+test("files can be dropped anywhere, but dragging a page is not a file", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("tool-image.convert")).toBeVisible(); // the page is ready
+  const files = await page.evaluateHandle((data) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], "thả.png", { type: "image/png" }));
+    return transfer;
+  }, PNG.toString("base64"));
+  await page.dispatchEvent("footer", "dragenter", { dataTransfer: files });
+  await expect(page.getByText("Let go to upload")).toBeVisible();
+  await page.dispatchEvent("footer", "drop", { dataTransfer: files });
+  await expect(page.getByTestId("file-row")).toContainText("thả.png");
+  await expect(page.getByText("Let go to upload")).toHaveCount(0);
+
+  await page.dispatchEvent("header", "dragstart");
+  await page.dispatchEvent("footer", "drop", { dataTransfer: files });
+  await page.dispatchEvent("header", "dragend");
+  await page.dispatchEvent("footer", "drop", { dataTransfer: files });
+  await expect(page.getByTestId("file-row")).toHaveCount(2); // not three
+});
+
+test("theme and language are remembered", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Dark mode" }).click();
+  await page.getByRole("button", { name: "Chuyển sang tiếng Việt" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("định dạng");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+  await expect(page.getByRole("button", { name: "Giao diện sáng" })).toBeVisible();
 });

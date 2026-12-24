@@ -47,14 +47,17 @@ def get_owner(request: Request, response: Response) -> str:
     sid = request.cookies.get(COOKIE, "")
     if not _ANONYMOUS_ID.fullmatch(sid):  # also keeps anyone from posing as a user's owner id
         sid = secrets.token_urlsafe(24)
-        response.set_cookie(
-            COOKIE,
-            sid,
-            httponly=True,
-            samesite="lax",
-            secure=secure_cookies(),
-            max_age=60 * 60 * 24 * 30,
-        )
+        # Whoever only reads owns nothing yet. Were an id handed out here too, a page that loads
+        # its history while the first upload starts would get two, and lose one of them.
+        if request.method not in ("GET", "HEAD"):
+            response.set_cookie(
+                COOKIE,
+                sid,
+                httponly=True,
+                samesite="lax",
+                secure=secure_cookies(),
+                max_age=60 * 60 * 24 * 30,
+            )
     return sid
 
 

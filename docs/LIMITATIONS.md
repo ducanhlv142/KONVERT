@@ -2,6 +2,13 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## Web page (0.14)
+
+- Checked in Chrome and in the browser of the desktop app, in both languages and themes, on wide and phone-sized windows. Firefox, Safari, real phones and screen readers have not been tried.
+- **Vietnamese messages:** the sentence is translated, but technical details inside it (names of drawing elements, a reason in brackets) stay as the server or the engine words them.
+- An upload that has started cannot be stopped on the page; reload it to do so.
+- The list of recent results shows the newest 50 jobs.
+
 ## More formats (0.13)
 
 - **Documents as text** keep words and structure, not the look: fonts, colours, columns and page layout of a Word, ODT or RTF source are lost on the way to Markdown, LaTeX and so on. To keep the look use Office to PDF.

@@ -36,6 +36,9 @@ export type Operation = {
   per_file?: boolean;
   input_types: string[];
   output_types: string[];
+  /** The same as file name extensions, e.g. ["pdf", "jpg"]. Empty = any file. */
+  inputs: string[];
+  outputs: string[];
   params_schema: JsonSchema;
 };
 
@@ -131,6 +134,11 @@ export async function uploadFile(file: File, onProgress: (fraction: number) => v
 
 export async function createJob(operationId: string, fileIds: string[], params: Record<string, unknown>): Promise<Job> {
   return json(await post("/api/jobs", { operation_id: operationId, file_ids: fileIds, params }));
+}
+
+/** The newest 50 jobs of this person. */
+export async function listJobs(): Promise<Job[]> {
+  return json(await fetch("/api/jobs"));
 }
 
 export async function deleteJob(id: string): Promise<void> {

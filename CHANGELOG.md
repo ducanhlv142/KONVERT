@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.14.0 — New web page
+
+- **New look in the KUVKO colours**, light and dark (follows the system, can be switched). A split-flap board shows what becomes what: it cycles through examples on the start page, spins while a file is converted and settles on the result. Movement is switched off for people who asked their system for less of it.
+- **Tools as cards** in groups, with a search that needs no accents and understands formats and everyday names (`heic jpg`, `gop pdf`, `word sang pdf`). Choose the tool first or the file first; the format typed in the search is already selected.
+- **Everything in Vietnamese and English**: all option names, explanations and choices, and also progress, errors and the warnings about the result. A test fails when a new text has no translation.
+- **Recent results** with the time left, download and delete.
+- Files can be dropped anywhere on the page or pasted; format tiles, switches and sliders replace the long menus. A conversion no longer starts with the format the file already has.
+
+Fixed:
+
+- The first upload of a new visitor could be lost when the page asked for the list of jobs at the same moment: two sessions were created. Only uploading starts a session now.
+- ISO images were converted but not offered on the page.
+- Palm books could not be written with Calibre 7 (Ubuntu); KONVERT writes them itself.
+- Wrong options are named by their title, not by an internal name.
+
 ## 0.13.0 — Many more formats
 
 New groups:

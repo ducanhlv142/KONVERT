@@ -1,67 +1,95 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Download, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { Conversion } from "@/components/conversion";
 import { FileDrop } from "@/components/file-drop";
-import { GoogleButton } from "@/components/google-button";
+import { FileList, type Pending } from "@/components/file-list";
+import { Header } from "@/components/header";
+import { History } from "@/components/history";
 import { PageGrid } from "@/components/page-grid";
 import { SchemaForm, defaultsFor, type Params } from "@/components/schema-form";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { SignIn } from "@/components/sign-in";
+import { ToolPicker } from "@/components/tool-picker";
 import {
   TERMINAL,
   applicableOperations,
   createJob,
   deleteFile,
   deleteJob,
-  downloadUrl,
+  listJobs,
   listOperations,
   uploadFile,
   watchJob,
   type FileInfo,
   type Job,
   type Operation,
-  previewUrl,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { initialPages, move, type PageItem } from "@/lib/pages";
-import { cn, formatBytes } from "@/lib/utils";
-
-type Pending = { name: string; progress: number };
+import { say } from "@/lib/messages";
+import { initialPages, type PageItem } from "@/lib/pages";
+import { formatParam, otherFormat, targetFrom, toolTitle } from "@/lib/tools";
 
 const ORGANIZE = "pdf.organize";
 
 export default function Home() {
-  const { t, lang, setLang } = useI18n();
-  const { me, problem, mustSignIn, signOut } = useAuth();
+  const { t, lang } = useI18n();
+  const { me, problem, mustSignIn } = useAuth();
   const [ops, setOps] = useState<Operation[]>([]);
-  const [opId, setOpId] = useState("");
+  const [opId, setOpId] = useState<string | null>(null);
   const [params, setParams] = useState<Params>({});
   const [pages, setPages] = useState<PageItem[]>([]);
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [job, setJob] = useState<Job | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState<string | null>(null);
   const unwatch = useRef<(() => void) | null>(null);
+  const counter = useRef(0);
 
   useEffect(() => {
     listOperations().then(setOps).catch((e: Error) => setError(e.message));
     return () => unwatch.current?.();
   }, []);
 
-  const applicable = useMemo(() => applicableOperations(ops, files), [ops, files]);
-  const op = applicable.find((o) => o.id === opId);
-  const title = (o: Operation) => (lang === "vi" ? o.title_vi : o.title);
-
-  // Keep the selection valid as files or operations change.
+  const loadJobs = useCallback(() => {
+    listJobs().then(setJobs).catch(() => {}); // the list is an extra; the page works without it
+  }, []);
+  const allowedIn = me !== null && !mustSignIn;
+  const running = job !== null && !TERMINAL.includes(job.status);
   useEffect(() => {
-    if (applicable.length > 0 && !applicable.some((o) => o.id === opId)) {
-      setOpId(applicable[0].id);
-      setParams(defaultsFor(applicable[0].params_schema));
-    }
-  }, [applicable, opId]);
+    if (allowedIn && !running) loadJobs();
+  }, [allowedIn, running, loadJobs]);
+
+  const choose = useCallback((next: Operation | null, query = "") => {
+    setOpId(next?.id ?? null);
+    const values = next ? defaultsFor(next.params_schema) : {};
+    const [key, target] = next ? [formatParam(next), targetFrom(next, query)] : [null, null];
+    setParams(key && target ? { ...values, [key]: target } : values);
+    setJob(null);
+    setError(null);
+  }, []);
+
+  const applicable = useMemo(() => applicableOperations(ops, files), [ops, files]);
+  const picked = ops.find((o) => o.id === opId) ?? null;
+  const op = applicable.find((o) => o.id === opId) ?? null;
+  const uploading = pending.length > 0;
+  const started = files.length > 0 || uploading;
+
+  // With one tool that fits there is nothing to choose.
+  useEffect(() => {
+    if (!uploading && opId === null && applicable.length === 1) choose(applicable[0]);
+  }, [applicable, opId, uploading, choose]);
+
+  // PNG to PNG is hardly what anyone wants: start with another format than that of the file.
+  const extension = files[0]?.extension;
+  useEffect(() => {
+    if (!op || !extension) return;
+    const key = formatParam(op);
+    const other = key && otherFormat(op, extension);
+    if (key && other) setParams((p) => (p[key] === extension ? { ...p, [key]: other } : p));
+  }, [op, extension]);
 
   // The organiser starts from the untouched document whenever its file changes.
   const organizeFile = op?.id === ORGANIZE ? files[0] : undefined;
@@ -69,32 +97,34 @@ export default function Home() {
     if (organizeFile?.pages) setPages(initialPages(organizeFile.pages));
   }, [organizeFile?.file_id, organizeFile?.pages]);
 
-  const groups = useMemo(() => {
-    const byGroup = new Map<string, Operation[]>();
-    for (const o of applicable) byGroup.set(o.group, [...(byGroup.get(o.group) ?? []), o]);
-    return [...byGroup.entries()];
-  }, [applicable]);
-
-  const onFiles = useCallback(async (picked: File[]) => {
-    setError(null);
-    for (const file of picked) {
-      setPending((p) => [...p, { name: file.name, progress: 0 }]);
-      try {
-        const info = await uploadFile(file, (fraction) =>
-          setPending((p) => p.map((x) => (x.name === file.name ? { ...x, progress: fraction } : x))),
-        );
-        setFiles((f) => [...f, info]);
-      } catch (e) {
-        setError((e as Error).message);
-      } finally {
-        setPending((p) => p.filter((x) => x.name !== file.name));
-      }
-    }
+  /** Other files make the shown result an old one. It stays in the list of recent results. */
+  const changeFiles = useCallback((next: (files: FileInfo[]) => FileInfo[]) => {
+    setJob((j) => (j && TERMINAL.includes(j.status) ? null : j));
+    setFiles(next);
   }, []);
 
-  function removeFile(id: string) {
-    setFiles((f) => f.filter((x) => x.file_id !== id));
-    deleteFile(id).catch(() => {});
+  const onFiles = useCallback(
+    async (chosen: File[]) => {
+      setError(null);
+      const batch = chosen.map((file) => ({ id: ++counter.current, file }));
+      setPending((p) => [...p, ...batch.map(({ id, file }) => ({ id, name: file.name, progress: 0 }))]);
+      for (const { id, file } of batch) {
+        try {
+          const info = await uploadFile(file, (progress) => setPending((p) => p.map((x) => (x.id === id ? { ...x, progress } : x))));
+          changeFiles((f) => [...f, info]);
+        } catch (e) {
+          setError(`${file.name}: ${say(lang, (e as Error).message)}`);
+        } finally {
+          setPending((p) => p.filter((x) => x.id !== id));
+        }
+      }
+    },
+    [changeFiles, lang],
+  );
+
+  function removeFiles(ids: string[]) {
+    changeFiles((f) => f.filter((x) => !ids.includes(x.file_id)));
+    for (const id of ids) deleteFile(id).catch(() => {});
   }
 
   async function run() {
@@ -111,198 +141,108 @@ export default function Home() {
     }
   }
 
-  async function removeJob() {
-    if (!job) return;
-    unwatch.current?.();
-    await deleteJob(job.id).catch(() => {});
-    setJob(null);
+  async function removeJob(id: string) {
+    if (job?.id === id) {
+      unwatch.current?.();
+      setJob(null);
+    }
+    await deleteJob(id).catch(() => {});
+    loadJobs();
   }
 
-  const active = job !== null && !TERMINAL.includes(job.status);
+  function startOver() {
+    removeFiles(files.map((f) => f.file_id));
+    choose(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /** A tool chosen before any file: the way on is the drop zone at the top. */
+  function chooseFirst(next: Operation, query: string) {
+    choose(next, query);
+    document.getElementById("drop")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   const hasEncrypted = files.some((f) => f.encrypted);
+  const notes = [
+    ...(op?.per_file && files.length > 1 ? [t("batchHint")] : []),
+    ...(hasEncrypted && op && op.id !== "pdf.unlock" ? [t("encrypted")] : []),
+  ];
 
   return (
-    <main className="mx-auto grid max-w-4xl gap-6 px-4 py-10">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">KONVERT</h1>
-          <p className="text-neutral-600 dark:text-neutral-400">{t("tagline")}</p>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          {me?.user && (
-            <>
-              <span title={me.user.email}>{me.user.name}</span>
-              <Button variant="ghost" size="sm" onClick={() => signOut().catch((e: Error) => setError(e.message))}>
-                {t("signOut")}
-              </Button>
-            </>
-          )}
-          {me?.login_available && !me.user && !mustSignIn && <GoogleButton />}
-          <Button variant="outline" size="sm" onClick={() => setLang(lang === "vi" ? "en" : "vi")} aria-label="Language">
-            {lang === "vi" ? "EN" : "VI"}
-          </Button>
-        </div>
-      </header>
+    <>
+      <Header onError={setError} />
+      <main className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-8 sm:py-10">
+        {problem && !me?.user && (
+          <p role="alert" className="animate-rise rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
+            {t(`login_${problem}`)}
+          </p>
+        )}
 
-      {problem && !me?.user && (
-        <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-          {t(`login_${problem}`)}
-        </p>
-      )}
+        {mustSignIn ? (
+          <SignIn />
+        ) : !started ? (
+          <>
+            <FileDrop
+              onFiles={onFiles}
+              busy={uploading}
+              wanted={picked && { title: toolTitle(picked, lang), formats: picked.inputs, clear: () => choose(null) }}
+            />
+            <History jobs={jobs} ops={ops} onDelete={removeJob} />
+            {ops.length > 0 && <ToolPicker ops={ops} selected={opId} onPick={chooseFirst} heading={t("allTools")} />}
+          </>
+        ) : (
+          <>
+            <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              <div className="grid gap-4 lg:sticky lg:top-24">
+                <FileList files={files} pending={pending} showOrder={!op?.per_file} locked={running} onChange={(next) => changeFiles(() => next)} onRemove={removeFiles} />
+                <FileDrop small onFiles={onFiles} busy={uploading || running} />
+              </div>
 
-      {mustSignIn ? (
-        <section className="grid justify-items-center gap-4 rounded-xl border border-neutral-200 p-10 text-center dark:border-neutral-800">
-          <h2 className="text-xl font-semibold">{t("signInTitle")}</h2>
-          <p className="text-sm text-neutral-500">{t("signInWhy")}</p>
-          <GoogleButton />
-        </section>
-      ) : (
-        <FileDrop onFiles={onFiles} busy={pending.length > 0} />
-      )}
-
-      {(pending.length > 0 || files.length > 0) && (
-        <section aria-label={t("files")} className="grid gap-2">
-          {pending.map((p) => (
-            <div key={p.name} className="grid gap-1 text-sm">
-              <span>
-                {t("uploading")}: {p.name}
-              </span>
-              <Progress value={p.progress} />
-            </div>
-          ))}
-          {files.map((f, i) => (
-            <div
-              key={f.file_id}
-              data-testid="file-row"
-              className="flex flex-wrap items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800"
-            >
-              {(f.mime.startsWith("image/") || f.extension === "pdf") && !f.encrypted && (
-                // eslint-disable-next-line @next/next/no-img-element -- tiny same-origin PNG from our API
-                <img
-                  src={previewUrl(f.file_id)}
-                  alt=""
-                  width={40}
-                  height={40}
-                  loading="lazy"
-                  className="size-10 rounded border border-neutral-200 object-cover dark:border-neutral-800"
-                  onError={(e) => (e.currentTarget.style.display = "none")}
-                />
-              )}
-              <span className="mr-auto font-medium break-all">{f.name}</span>
-              <span className="text-neutral-500">
-                {f.extension.toUpperCase()}
-                {f.pages ? ` · ${f.pages} ${t("pagesShort")}` : ""} · {formatBytes(f.size)}
-              </span>
-              {f.extension_mismatch && <span className="text-amber-600">⚠ {t("mismatch")}</span>}
-              {f.encrypted && <span className="text-amber-600">🔒 {t("encrypted")}</span>}
-              <div className="flex">
-                <Button variant="ghost" size="sm" className="size-8 p-0" aria-label={t("moveUp")} disabled={i === 0} onClick={() => setFiles((l) => move(l, i, i - 1))}>
-                  <ArrowUp className="size-4" aria-hidden />
-                </Button>
-                <Button variant="ghost" size="sm" className="size-8 p-0" aria-label={t("moveDown")} disabled={i === files.length - 1} onClick={() => setFiles((l) => move(l, i, i + 1))}>
-                  <ArrowDown className="size-4" aria-hidden />
-                </Button>
-                <Button variant="destructive" size="sm" className="size-8 p-0" aria-label={t("removeFile")} onClick={() => removeFile(f.file_id)}>
-                  <X className="size-4" aria-hidden />
-                </Button>
+              <div className="grid min-w-0 gap-4">
+                {op ? (
+                  <Conversion
+                    key={op.id}
+                    op={op}
+                    files={files}
+                    params={params}
+                    job={job}
+                    notes={notes}
+                    blocked={running || uploading}
+                    onChangeTool={() => choose(null)}
+                    onRun={run}
+                    onBack={() => setJob(null)}
+                    onRemove={() => job && removeJob(job.id)}
+                    onStartOver={startOver}
+                  >
+                    {organizeFile?.pages && !organizeFile.encrypted ? (
+                      <PageGrid fileId={organizeFile.file_id} pageCount={organizeFile.pages} value={pages} onChange={setPages} />
+                    ) : (
+                      op.id !== ORGANIZE && <SchemaForm schema={op.params_schema} value={params} onChange={setParams} />
+                    )}
+                  </Conversion>
+                ) : files.length === 0 ? null : applicable.length > 0 ? (
+                  <>
+                    {picked && !uploading && <p className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">{t("wrongTool")}</p>}
+                    <ToolPicker ops={applicable} selected={opId} onPick={choose} heading={t("suited")} />
+                  </>
+                ) : (
+                  ops.length > 0 && <p className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">{t("noApplicable")}</p>
+                )}
               </div>
             </div>
-          ))}
-          {files.length > 1 && <p className="text-xs text-neutral-500">{t("mergeOrder")}</p>}
-        </section>
-      )}
+            <History jobs={jobs.filter((j) => j.id !== job?.id)} ops={ops} onDelete={removeJob} />
+          </>
+        )}
 
-      {files.length > 0 && applicable.length === 0 && ops.length > 0 && (
-        <p className="text-sm text-neutral-500">{t("noApplicable")}</p>
-      )}
-
-      {op && (
-        <section className="grid gap-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-          <label className="grid gap-1 text-sm">
-            <span className="text-neutral-600 dark:text-neutral-400">{t("operation")}</span>
-            <select
-              data-testid="operation-select"
-              className="h-9 rounded-md border border-neutral-300 bg-transparent px-2 dark:border-neutral-700"
-              value={opId}
-              onChange={(e) => {
-                setOpId(e.target.value);
-                const next = applicable.find((o) => o.id === e.target.value);
-                if (next) setParams(defaultsFor(next.params_schema));
-              }}
-            >
-              {groups.map(([group, list]) => (
-                <optgroup key={group} label={group.toUpperCase()}>
-                  {list.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {title(o)}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-
-          {op.id === ORGANIZE && organizeFile?.pages ? (
-            organizeFile.encrypted ? (
-              <p className="text-sm text-amber-600">{t("encrypted")}</p>
-            ) : (
-              <PageGrid fileId={organizeFile.file_id} pageCount={organizeFile.pages} value={pages} onChange={setPages} />
-            )
-          ) : (
-            <SchemaForm schema={op.params_schema} value={params} onChange={setParams} />
-          )}
-
-          {op.per_file && files.length > 1 && <p className="text-xs text-neutral-500">{t("batchHint")}</p>}
-          {hasEncrypted && op.id !== "pdf.unlock" && <p className="text-sm text-amber-600">{t("encrypted")}</p>}
-          <div>
-            <Button onClick={run} disabled={active || pending.length > 0}>
-              {t("run")}
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {job && (
-        <section className="grid gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800" aria-live="polite">
-          <div className="flex items-center justify-between text-sm">
-            <span data-testid="job-status" className="font-medium">
-              {t(`status_${job.status}` as const)}
-              {job.message && job.status === "running" ? ` · ${job.message}` : ""}
-            </span>
-            <span className="text-neutral-500">{Math.round(job.progress * 100)}%</span>
-          </div>
-          <Progress value={job.progress} />
-          {job.error && <p className="text-sm text-red-600">{job.error}</p>}
-          {job.fidelity && !job.fidelity.ok && (
-            <ul className="text-sm text-amber-600">
-              {job.fidelity.warnings.map((w) => (
-                <li key={w}>⚠ {w}</li>
-              ))}
-            </ul>
-          )}
-          {job.status === "succeeded" && job.outputs.length > 1 && (
-            <p className="text-sm text-neutral-500">{job.outputs.length} files (ZIP)</p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {job.status === "succeeded" && (
-              <a data-testid="download" className={cn(buttonVariants())} href={downloadUrl(job.id)}>
-                <Download className="size-4" aria-hidden />
-                {t("download")}
-              </a>
-            )}
-            <Button variant="destructive" onClick={removeJob}>
-              <Trash2 className="size-4" aria-hidden />
-              {active ? t("cancel") : t("deleteNow")}
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </p>
-      )}
-    </main>
+        {error && (
+          <p role="alert" className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-xl animate-rise items-start justify-between gap-3 rounded-xl border border-bad/30 bg-bad-soft px-4 py-3 text-sm text-bad shadow-(--shadow)">
+            <span className="[overflow-wrap:anywhere]">{say(lang, error)}</span>
+            <button type="button" className="shrink-0 cursor-pointer font-semibold underline underline-offset-2" onClick={() => setError(null)}>
+              {t("close")}
+            </button>
+          </p>
+        )}
+      </main>
+    </>
   );
 }

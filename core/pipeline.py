@@ -16,8 +16,12 @@ def parse_params(op: Operation, raw: dict[str, Any]) -> Any:
     try:
         return op.params_schema.model_validate(raw)
     except ValidationError as exc:
-        fields = ", ".join(".".join(str(p) for p in e["loc"]) or "params" for e in exc.errors())
-        raise ValidationFailed(f"Invalid parameters: {fields}.") from exc
+        names: list[str] = []
+        for error in exc.errors():
+            name = str(error["loc"][0]) if error["loc"] else "params"
+            field = op.params_schema.model_fields.get(name)
+            names.append(field.title if field and field.title else name)
+        raise ValidationFailed(f"Please check: {'; '.join(dict.fromkeys(names))}.") from exc
 
 
 def run_operation(

@@ -21,7 +21,7 @@ def straighten(im: Image.Image, mode: str, enhance: str) -> Image.Image:
     quad = _find_page(bgr) if mode in ("auto", "perspective") else None
     if mode == "perspective" and quad is None:
         raise OperationFailed(
-            "No page outline was found. Try “rotate”, or photograph the page on a darker surface."
+            "No page outline was found. Try “Straighten a scan”, or photograph the page on a darker surface."
         )
     if quad is not None:
         bgr = _warp(bgr, quad)

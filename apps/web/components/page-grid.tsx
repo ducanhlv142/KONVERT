@@ -30,7 +30,7 @@ export function PageGrid({
 
   return (
     <div className="grid gap-3">
-      <div className="flex items-center justify-between text-sm text-neutral-500">
+      <div className="flex items-center justify-between text-sm text-muted">
         <span data-testid="page-summary">
           {value.length} / {pageCount} {t("pagesKept")}
         </span>
@@ -60,19 +60,19 @@ export function PageGrid({
               setDragOver(null);
             }}
             className={cn(
-              "grid gap-1 rounded-lg border border-neutral-200 p-2 dark:border-neutral-800",
+              "grid gap-1 rounded-lg border border-line bg-surface p-2 transition-[border-color,opacity]",
               dragFrom === i && "opacity-40",
-              dragOver === i && dragFrom !== i && "border-indigo-500",
+              dragOver === i && dragFrom !== i && "border-accent",
             )}
           >
-            <div className="grid aspect-[3/4] place-items-center overflow-hidden rounded bg-neutral-100 dark:bg-neutral-900">
+            <div className="grid aspect-[3/4] place-items-center overflow-hidden rounded bg-raised">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={thumbUrl(fileId, item.page)}
                 alt={`${t("page")} ${item.page}`}
                 loading="lazy"
                 draggable={false}
-                className="max-h-full max-w-full object-contain transition-transform"
+                className="max-h-full max-w-full object-contain transition-transform duration-300"
                 style={{ transform: `rotate(${item.rotate}deg) scale(${item.rotate % 180 ? 0.72 : 1})` }}
               />
             </div>
