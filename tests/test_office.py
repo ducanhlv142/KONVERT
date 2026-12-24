@@ -140,6 +140,7 @@ def test_a_result_that_never_ends_is_stopped(
     from core.adapters import soffice
 
     monkeypatch.setattr(soffice, "_ENOUGH", -(10**12))  # anything is too much
+    monkeypatch.setattr(soffice, "_LOOK_EVERY", 0.02)  # a small file takes less than a second
     with pytest.raises(OperationFailed, match="grew without end"):
         run("office.convert", [make_docx(tmp_path / "a.docx")], {"target": "odt"}, tmp_path)
 

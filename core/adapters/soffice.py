@@ -150,10 +150,10 @@ def _run(exe: str, profile: Path, target: str, staging: Path, src: Path, work_di
     try:
         while True:
             try:
-                proc.communicate(timeout=1)
+                proc.communicate(timeout=max(0.0, min(_LOOK_EVERY, end - time.monotonic())))
                 break
             except subprocess.TimeoutExpired:
-                if time.monotonic() > end:
+                if time.monotonic() >= end:
                     raise OperationFailed("The conversion took too long and was stopped.") from None
                 if _size(staging) > _ENOUGH + 50 * src.stat().st_size:
                     raise OperationFailed(
@@ -165,6 +165,7 @@ def _run(exe: str, profile: Path, target: str, staging: Path, src: Path, work_di
 
 
 _ENOUGH = 300 * 1024 * 1024
+_LOOK_EVERY = 1.0  # seconds
 
 
 def _size(folder: Path) -> int:
