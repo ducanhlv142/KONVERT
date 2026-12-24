@@ -163,6 +163,21 @@ def detect(path: Path, claimed_name: str | None = None) -> Detected:
     return Detected(claimed_ext or "bin", "application/octet-stream", "low")
 
 
+def extensions_of(mimes: list[str]) -> list[str]:
+    """File name extensions for MIME types, to show people what an operation takes and gives."""
+    pairs = [(m[2], m[3]) for m in _MAGIC] + list(_OOXML.values()) + list(_ODF.items())
+    pairs += list(_EXT_MIME.items()) + _OTHER
+    found = [ext for mime in mimes for ext, known in pairs if known == mime]
+    return list(dict.fromkeys(found))
+
+
+# Recognised in `_from_magic` by more than a fixed mark.
+_OTHER = [
+    ("avif", "image/avif"), ("ttf", "font/ttf"), ("aiff", "audio/x-aiff"), ("ts", "video/mp2t"),
+    ("3gp", "video/3gpp"), ("zip", "application/zip"), ("iso", "application/x-iso9660-image"),
+]  # fmt: skip
+
+
 def _known() -> set[str]:
     return set(_EXT_MIME) | {m[2] for m in _MAGIC} | {v[0] for v in _OOXML.values()}
 
@@ -207,10 +222,18 @@ def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
         return "aac", "audio/aac"
     if head[:4] == b"PK\x03\x04":
         return _zip_kind(path)
+    if not any(head[:16]) and _is_disc_image(path):
+        return "iso", "application/x-iso9660-image"
     for magic, offset, ext, mime in _MAGIC:
         if head[offset : offset + len(magic)] == magic:
             return ext, mime
     return None
+
+
+def _is_disc_image(path: Path) -> bool:
+    with path.open("rb") as file:
+        file.seek(32769)  # after 16 empty sectors
+        return file.read(5) == b"CD001"
 
 
 def _has_mobi_header(path: Path, head: bytes) -> bool:

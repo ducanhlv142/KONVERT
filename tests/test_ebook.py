@@ -141,14 +141,21 @@ def _palm(path: Path, text: bytes) -> Path:
 
 
 def test_encoding_of_palm_books(tmp_path: Path) -> None:
-    from plugins.ebook.common import _unpack_palm, reading_args
+    from plugins.ebook import palm
+    from plugins.ebook.common import reading_args
 
     new = _palm(tmp_path / "a.pdb", "Tiếng Việt ".encode())
     old = _palm(tmp_path / "b.pdb", "Caf\u00e9 fran\u00e7ais ".encode("cp1252"))
     assert detect(new, new.name).extension == "pdb"
     assert reading_args(new, "pdb") == ["--input-encoding", "utf-8"]
     assert reading_args(old, "pdb") == [] and reading_args(new, "mobi") == []
-    assert _unpack_palm(b"\x02\xc3\xb2ab\x80\x11\xe1").decode() == "òababab a"
+    assert palm.unpack(b"\x02\xc3\xb2ab\x80\x11\xe1").decode() == "òababab a"
+    text = "Chương một: phở bò. " * 900
+    palm.write(text, "Đường về nhà", made := tmp_path / "c.pdb")
+    data = made.read_bytes()
+    assert palm.beginning(data).decode() == text and data.startswith(b"Duong ve nha\0")
+    assert detect(made, made.name).extension == "pdb"
+    assert reading_args(made, "pdb") == ["--input-encoding", "utf-8"]
 
 
 @needs_calibre

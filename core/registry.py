@@ -12,6 +12,7 @@ from typing import Any, ClassVar, Protocol, runtime_checkable
 from pydantic import BaseModel
 
 from core.config import get_settings
+from core.detect import extensions_of
 
 
 class FidelityReport(BaseModel):
@@ -104,6 +105,8 @@ class Registry:
                 "per_file": op.per_file,
                 "input_types": op.input_types,
                 "output_types": op.output_types,
+                "inputs": extensions_of(op.input_types),
+                "outputs": extensions_of(op.output_types),
                 "params_schema": op.params_schema.model_json_schema(),
             }
             for op in self.all()

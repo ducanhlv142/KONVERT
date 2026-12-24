@@ -11,7 +11,7 @@ from core.adapters import calibre, mupdf, pandoc
 from core.detect import detect
 from core.errors import ValidationFailed
 from core.registry import BaseOperation, FidelityReport, JobContext, register_operation
-from plugins.ebook import common
+from plugins.ebook import common, palm
 
 EBOOK_INPUTS = [common.EPUB, common.MOBI, common.AZW, common.FB2, common.DOCX, common.TXT,
                 common.LIT, common.LRF, common.PDB]  # fmt: skip
@@ -64,15 +64,17 @@ class EbookConvert(BaseOperation):
             args += ["--epub-version", "3"]
         elif p.target == "pdf":
             args += ["--paper-size", p.paper]
-        elif p.target == "txt":
+        elif p.target in ("txt", "pdb"):
             args += ["--txt-output-formatting", "plain"]
-        elif p.target == "pdb":
-            args += ["--pdb-output-encoding", "utf-8"]  # the default has no Vietnamese
         args += common.reading_args(src, ext)
         ctx.progress(0.1, "Converting")
-        built = calibre.convert(src, ext, p.target, ctx.work_dir / "calibre", args)
         out = ctx.output_dir / f"{common.stem(inputs[0])}.{p.target}"
-        built.replace(out)
+        if p.target == "pdb":
+            plain = calibre.convert(src, ext, "txt", ctx.work_dir / "calibre", args)
+            title = calibre.metadata(src, ctx.work_dir / "meta").get("title", "")
+            palm.write(common.decode_text(plain)[0], title or common.stem(inputs[0]), out)
+        else:
+            calibre.convert(src, ext, p.target, ctx.work_dir / "calibre", args).replace(out)
         return [out]
 
     def validate_output(
@@ -87,7 +89,8 @@ class EbookConvert(BaseOperation):
             common.plain_text(outputs[0], p.target, work / "out"),
             report,
         )
-        if p.target in ("epub", "mobi", "azw3", "fb2", "lit", "lrf") and src_ext != "pdb":
+        # Older versions of Calibre put the title into LIT files, but cannot read it from there.
+        if p.target in ("epub", "mobi", "azw3", "fb2", "lrf") and src_ext not in ("pdb", "lit"):
             _compare_titles(inputs[0], outputs[0], work, report)
         if p.target == "pdf":
             with mupdf.open_doc(outputs[0]) as doc:

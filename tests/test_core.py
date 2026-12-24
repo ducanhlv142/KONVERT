@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from core.detect import detect
+from core.detect import detect, extensions_of
 from core.errors import NotFoundError
 from core.registry import Registry, accepts, get_registry
 from core.storage import LocalStorage, is_valid_id, new_id, sanitize_filename
@@ -76,6 +76,17 @@ def test_detect_dxf_dwg_and_fallback(tmp_path: Path) -> None:
     txt = tmp_path / "c.xyz"
     txt.write_text("xin chào", encoding="utf-8")
     assert detect(txt).confidence == "low"
+
+
+def test_every_operation_tells_its_file_types() -> None:
+    get_registry().scan(include_debug=False)
+    for op in get_registry().describe():
+        if "*/*" in op["input_types"]:
+            continue
+        for mime in {*op["input_types"], *op["output_types"]}:
+            assert extensions_of([mime]), (op["id"], mime)
+        assert op["inputs"] and op["outputs"], op["id"]
+    assert extensions_of(["application/pdf", "image/jpeg"]) == ["pdf", "jpg"]
 
 
 def test_registry_scan_and_duplicates() -> None:

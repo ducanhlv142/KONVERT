@@ -18,7 +18,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Subtitles:** colours, positions and effects are kept only from ASS to ASS; otherwise the report counts what was dropped.
 - **Fonts:** hinting instructions stay, but bitmap and Type 1 fonts are not supported, and OTF is not turned into TTF (that would change the curves). The report says when the font itself forbids embedding; whether you may convert a font is a matter of its licence.
 - **Archives:** RAR and CAB were tried only on the few small samples of the libarchive project (RAR 4 and 5, Unicode names, a protected file), CBR not at all; password-protected archives are refused; links and special files inside are skipped and counted. Results are ZIP or TAR only. RAR files with rare compression methods may not open.
-- **LIT, LRF and Palm books** were tested only on files Calibre wrote itself. Palm books cannot store their full Vietnamese title (31 plain letters).
+- **LIT, LRF and Palm books** were tested only on files Calibre wrote itself. Palm books are written by KONVERT itself (the Calibre 7 of Ubuntu fails there) as uncompressed text, and cannot store their full Vietnamese title (31 plain letters).
 
 ## Hardening (Phase 7)
 

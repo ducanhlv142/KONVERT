@@ -29,6 +29,7 @@ ZIP, TAR = "application/zip", "application/x-tar"
 INPUTS = [
     ZIP, TAR, "application/gzip", "application/x-bzip2", "application/x-xz", "application/zstd",
     "application/x-7z-compressed", "application/vnd.rar", "application/vnd.ms-cab-compressed",
+    "application/x-iso9660-image",
 ]  # fmt: skip
 Target = Literal["zip", "tar.gz", "tar.xz", "tar.bz2", "tar"]
 _OPENERS: dict[str, Callable[..., Any]] = {

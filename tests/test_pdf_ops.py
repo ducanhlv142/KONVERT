@@ -7,17 +7,24 @@ import pymupdf
 import pytest
 from PIL import Image
 
+from core.detect import detect
 from core.errors import OperationFailed, ValidationFailed
 from core.pagespec import parse_groups, parse_pages
 from core.pipeline import run_operation
-from core.registry import JobContext, get_registry, load_plugins
+from core.registry import JobContext, accepts, get_registry, load_plugins
 from tests.pdfkit import VI_LINES, make_image, make_pdf, make_scan_pdf, nfc, page_texts
 
 
 def run(op: str, inputs: list[Path], params: dict, tmp: Path):  # type: ignore[no-untyped-def]
     load_plugins()
     ctx = JobContext("j" * 22, tmp / "work", tmp / "out")
-    return run_operation(get_registry(), op, inputs, params, ctx)
+    result = run_operation(get_registry(), op, inputs, params, ctx)
+    operation = get_registry().get(op)
+    assert operation
+    for path in inputs:  # what works here must also be offered on the web page
+        found = detect(path, path.name)
+        assert accepts(operation, found.mime, found.extension), (op, found)
+    return result
 
 
 # --- page specs -----------------------------------------------------------------------------------

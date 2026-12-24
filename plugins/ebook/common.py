@@ -14,6 +14,7 @@ from core.adapters import calibre, mupdf, officetext
 from core.detect import detect
 from core.errors import ValidationFailed
 from core.registry import FidelityReport
+from plugins.ebook import palm
 
 EPUB = "application/epub+zip"
 MOBI = "application/x-mobipocket-ebook"
@@ -98,47 +99,10 @@ def reading_args(path: Path, ext: str) -> list[str]:
     if ext != "pdb":
         return []
     try:
-        _palm_text(path.read_bytes()).decode("utf-8")
+        palm.beginning(path.read_bytes()).decode("utf-8")
     except (ValueError, IndexError, struct.error):  # an older encoding or another kind of book
         return []
     return ["--input-encoding", "utf-8"]
-
-
-def _palm_text(data: bytes) -> bytes:
-    """Text of a PalmDOC file (up to a few hundred kilobytes, enough to recognise the encoding)."""
-    if data[60:68] != b"TEXtREAd":
-        raise ValueError("not PalmDOC")
-    (count,) = struct.unpack_from(">H", data, 76)
-    starts = [struct.unpack_from(">I", data, 78 + 8 * i)[0] for i in range(count)] + [len(data)]
-    compression, _, _, records = struct.unpack_from(">HHIH", data, starts[0])
-    if compression not in (1, 2):
-        raise ValueError("unknown compression")
-    text = bytearray()
-    for i in range(1, min(records, 60, count - 1) + 1):
-        record = data[starts[i] : starts[i + 1]]
-        text += record if compression == 1 else _unpack_palm(record)
-    return bytes(text[: text.rfind(b" ") + 1])  # not in the middle of a letter
-
-
-def _unpack_palm(record: bytes) -> bytes:
-    out = bytearray()
-    i = 0
-    while i < len(record):
-        c = record[i]
-        i += 1
-        if 1 <= c <= 8:  # that many bytes as they are
-            out += record[i : i + c]
-            i += c
-        elif c < 0x80:
-            out.append(c)
-        elif c >= 0xC0:  # a space and a character
-            out += bytes((32, c ^ 0x80))
-        else:  # repeat something from before
-            pair = (c << 8 | record[i]) & 0x3FFF
-            i += 1
-            for _ in range((pair & 7) + 3):
-                out.append(out[-(pair >> 3)])
-    return bytes(out)
 
 
 def plain_text(path: Path, ext: str, work_dir: Path) -> str | None:
