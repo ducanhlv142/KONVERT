@@ -97,6 +97,29 @@ def _pptx(path: Path) -> str:
     return "\n".join(parts)
 
 
+def every_text(path: Path) -> str | None:
+    """All text of a DOCX/XLSX/PPTX: also text boxes, headers, notes and shapes on a sheet."""
+    from lxml import etree
+
+    wanted = re.compile(
+        r"word/(document|header\d*|footer\d*|footnotes|endnotes)\.xml|xl/sharedStrings\.xml"
+        r"|xl/drawings/drawing\d+\.xml|xl/worksheets/sheet\d+\.xml"
+        r"|ppt/(slides|notesSlides)/\w+\.xml"
+    )
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, recover=True)
+    parts: list[str] = []
+    try:
+        with zipfile.ZipFile(path) as package:
+            for name in package.namelist():
+                if not wanted.fullmatch(name):
+                    continue
+                for block in etree.fromstring(package.read(name), parser).iter("{*}p", "{*}si"):
+                    parts.append("".join(t.text or "" for t in block.iter("{*}t")))
+    except (zipfile.BadZipFile, etree.XMLSyntaxError, KeyError):
+        return None
+    return "\n".join(parts)
+
+
 def missing_ratio(expected: str, produced: str) -> tuple[float, list[str]]:
     """Share of expected words absent from `produced`, plus a few examples."""
     want, got = words(expected), words(produced)

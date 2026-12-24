@@ -71,8 +71,13 @@ def _write_profile(profile: Path) -> None:
     (user / "registrymodifications.xcu").write_text(_PROFILE_XCU, encoding="utf-8")
 
 
-def convert(src: Path, src_ext: str, target: str, out_dir: Path, work_dir: Path) -> Path:
+def convert(
+    src: Path, src_ext: str, target: str, out_dir: Path, work_dir: Path, program: str = ""
+) -> Path:
     """Convert `src` to `target` (a key of FILTERS) and return the new file.
+
+    `program` (Writer, Calc, Impress or Draw): the one that has to open this kind of file. What
+    LibreOffice does not understand it opens as plain text in Writer, and prints pages of rubbish.
 
     The input is copied to a neutral name first: LibreOffice decides the import filter from the
     extension, and user-supplied names can contain characters that are awkward for its CLI.
@@ -88,7 +93,10 @@ def convert(src: Path, src_ext: str, target: str, out_dir: Path, work_dir: Path)
     staging = work_dir / "lo-out"
     staging.mkdir(exist_ok=True)
     neutral = work_dir / f"input.{src_ext}"
-    if (src_ext, target) != ("docx", "txt") or not _end_with_paragraph(src, neutral):
+    if src_ext.startswith("fod") and not src.read_bytes()[:8].lstrip().startswith(b"<?xml"):
+        # A flat file is only recognised by this first line.
+        neutral.write_bytes(b'<?xml version="1.0" encoding="UTF-8"?>\n' + src.read_bytes())
+    elif (src_ext, target) != ("docx", "txt") or not _end_with_paragraph(src, neutral):
         shutil.copyfile(src, neutral)
 
     # A new folder each time: LibreOffice names its control socket after it, and inside the sandbox
@@ -106,11 +114,22 @@ def convert(src: Path, src_ext: str, target: str, out_dir: Path, work_dir: Path)
         shutil.rmtree(profile, ignore_errors=True)
 
     produced = next(iter(staging.glob(f"input.{target}")), None)
-    if produced is None or produced.stat().st_size == 0:
+    if (
+        produced is None
+        or produced.stat().st_size == 0
+        or (program and target == "pdf" and not _creator(produced).startswith(program))
+    ):
         raise OperationFailed("This file could not be converted. It may be damaged or unsupported.")
     final = out_dir / f"{_safe_stem(src)}.{target}"
     shutil.move(produced, final)
     return final
+
+
+def _creator(pdf: Path) -> str:
+    from core.adapters import mupdf
+
+    with mupdf.open_doc(pdf) as doc:
+        return str(doc.metadata.get("creator") or "")
 
 
 def _end_with_paragraph(src: Path, copy: Path) -> bool:

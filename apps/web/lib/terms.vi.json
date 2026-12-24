@@ -127,5 +127,13 @@
   "Scale (%)": "Phần trăm (%)",
   "Quality": "Chất lượng",
   "The first row holds the column names": "Dòng đầu là tên cột",
-  "Output quality": "Chất lượng ảnh ra"
+  "Output quality": "Chất lượng ảnh ra",
+  "For Vietnamese numbers with 9 digits, such as 912345678.": "Cho số Việt Nam còn 9 chữ số, ví dụ 912345678.",
+  "For example Asia/Ho_Chi_Minh, Asia/Tokyo or Europe/Paris.": "Ví dụ Asia/Ho_Chi_Minh, Asia/Tokyo hoặc Europe/Paris.",
+  "Language of the column names": "Ngôn ngữ của tên cột",
+  "Put back the 0 that Excel removes from phone numbers": "Thêm lại số 0 mà Excel làm mất ở số điện thoại",
+  "Time zone of the table": "Múi giờ của bảng",
+  "ics = one file for Google Calendar, Outlook and Apple Calendar.": "ics = một file dùng được cho Google Calendar, Outlook và lịch của Apple.",
+  "vcf = one file for iPhone, Android, Outlook and Google Contacts.": "vcf = một file dùng được cho iPhone, Android, Outlook và Danh bạ Google.",
+  "pdf and svg stay sharp at any size. Pictures and svg: one file per page.": "pdf và svg luôn sắc nét ở mọi cỡ. Ảnh và svg: mỗi trang một file."
 }

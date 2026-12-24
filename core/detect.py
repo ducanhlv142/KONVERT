@@ -6,10 +6,13 @@ should treat `confidence == "low"` as the cue to ask for more help.
 
 from __future__ import annotations
 
+import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+
+from core import ole
 
 Confidence = Literal["high", "medium", "low"]
 
@@ -23,7 +26,31 @@ _ODF = {
     "odt": "application/vnd.oasis.opendocument.text",
     "ods": "application/vnd.oasis.opendocument.spreadsheet",
     "odp": "application/vnd.oasis.opendocument.presentation",
+    "odg": "application/vnd.oasis.opendocument.graphics",
 }
+
+# Zip files of other programs, known by the names of the files inside.
+_IN_ZIP = [
+    (r"visio/.+", "vsdx", "application/vnd.ms-visio.drawing"),
+    (r".+\.fdseq", "xps", "application/vnd.ms-xpsdocument"),
+    (r"content/(riffdata\.cdr|root\.dat)", "cdr", "application/vnd.corel-draw"),
+    (r"([^/]+\.key/)?((index|presentation)\.apxl(\.gz)?|Index/Slide.*\.iwa)|[^/]+\.key/Index\.zip", "key", "application/vnd.apple.keynote"),
+    (r"([^/]+/)?(index\.xml(\.gz)?|Index/Document\.iwa|Index\.zip)", "pages",
+     "application/vnd.apple.pages"),
+]  # fmt: skip
+
+# Old compound files (OLE2), known by the names of their streams.
+_IN_OLE = [
+    ("WordDocument", "doc", "application/msword"),
+    ("Workbook", "xls", "application/vnd.ms-excel"),
+    ("Book", "xls", "application/vnd.ms-excel"),
+    ("PowerPoint Document", "ppt", "application/vnd.ms-powerpoint"),
+    ("VisioDocument", "vsd", "application/vnd.visio"),
+    ("PageMaker", "pmd", "application/vnd.pagemaker"),
+    ("Quill", "pub", "application/vnd.ms-publisher"),
+    ("\x03Internal", "pub", "application/vnd.ms-publisher"),
+    ("__properties_version1.0", "msg", "application/vnd.ms-outlook"),
+]
 
 # File names that say the same thing as the format found: other spellings, and Office templates or
 # macro files, which are the same document format inside.
@@ -34,7 +61,10 @@ _ALIASES = {
     "odt": ("ott",), "ods": ("ots",), "odp": ("otp",),
     "jp2": ("j2k", "jpx", "jpf"), "gz": ("tgz",), "bz2": ("tbz2", "tbz"), "xz": ("txz",),
     "mpg": ("mpeg", "vob"), "ts": ("mts", "m2ts"), "3gp": ("3g2",), "aiff": ("aif", "aifc"),
-    "wmv": ("asf",),
+    "vsd": ("vst",), "vsdx": ("vstx", "vsdm", "vstm"), "odg": ("otg",), "xps": ("oxps",),
+    "pmd": ("pm6", "p65", "pmt"), "wpd": ("wp", "wp5", "wp6"), "key": ("keynote",),
+    "doc": ("wps", "dot"), "xls": ("et", "xlt"), "ppt": ("dps", "pps", "pot"),
+    "wmv": ("asf",), "vcf": ("vcard",), "ics": ("ical", "ifb"),
 }  # fmt: skip
 
 _MAGIC: list[tuple[bytes, int, str, str]] = [
@@ -83,6 +113,10 @@ _MAGIC: list[tuple[bytes, int, str, str]] = [
     (b"ustar", 257, "tar", "application/x-tar"),
     (b"ITOLITLS", 0, "lit", "application/x-ms-reader"),
     (b"L\x00R\x00F\x00", 0, "lrf", "application/x-sony-bbeb"),
+    (b" EMF", 40, "emf", "image/emf"),
+    (b"\xd7\xcd\xc6\x9a", 0, "wmf", "image/wmf"),
+    (b"\x01\x00\x09\x00\x00\x03", 0, "wmf", "image/wmf"),
+    (b"\x01\x00\x09\x00\x00\x01", 0, "wmf", "image/wmf"),
 ]
 
 _EXT_MIME = {
@@ -110,7 +144,12 @@ _EXT_MIME = {
     "opml": "text/x-opml", "adoc": "text/x-asciidoc",
     "srt": "application/x-subrip", "vtt": "text/vtt", "ass": "text/x-ssa", "ssa": "text/x-ssa",
     "pdb": "application/vnd.palm", "cbz": "application/vnd.comicbook+zip",
-    "cbr": "application/vnd.comicbook-rar",
+    "cbr": "application/vnd.comicbook-rar", "vcf": "text/vcard", "ics": "text/calendar",
+    "emz": "image/x-emz", "wmz": "image/x-wmz", "svgz": "image/svg+xml-compressed",
+    "numbers": "application/vnd.apple.numbers", "fodt": "application/vnd.oasis.opendocument.text-flat-xml",
+    "fods": "application/vnd.oasis.opendocument.spreadsheet-flat-xml",
+    "fodp": "application/vnd.oasis.opendocument.presentation-flat-xml",
+    "fodg": "application/vnd.oasis.opendocument.graphics-flat-xml",
 }  # fmt: skip
 
 
@@ -126,6 +165,7 @@ class Detected:
 _SAME_CONTAINER = {
     "mp4": ("m4a", "m4v", "mov"), "m4a": ("mp4",), "ogg": ("opus", "oga", "ogv"),
     "mobi": ("azw3", "azw"), "wmv": ("wma",), "zip": ("cbz",), "rar": ("cbr",),
+    "gz": ("emz", "wmz", "svgz"), "pages": ("numbers", "key"),
 }  # fmt: skip
 
 
@@ -136,8 +176,12 @@ def detect(path: Path, claimed_name: str | None = None) -> Detected:
         head = fh.read(4096)
 
     found = _from_magic(head, path)
-    if found is not None and found[0] == "ole" and claimed_ext in ("doc", "xls", "ppt"):
-        found = (claimed_ext, _EXT_MIME[claimed_ext])  # legacy Office shares one container magic
+    if found is not None and found[0] == "ole":
+        found = _ole_kind(path) or found
+        if found[0] == "ole" and claimed_ext in ("doc", "xls", "ppt"):
+            found = (claimed_ext, _EXT_MIME[claimed_ext])
+    if found is not None and claimed_ext == "zip" and found[0] in {row[1] for row in _IN_ZIP}:
+        found = ("zip", "application/zip")  # any archive may hold files with these names
     if found is not None and claimed_ext in _SAME_CONTAINER.get(found[0], ()):
         found = (claimed_ext, _EXT_MIME.get(claimed_ext, found[1]))
     if found is not None:
@@ -145,10 +189,20 @@ def detect(path: Path, claimed_name: str | None = None) -> Detected:
         same = claimed_ext == ext or claimed_ext in _ALIASES.get(ext, ())
         return Detected(ext, mime, "high", extension_mismatch=not same and claimed_ext in _known())
 
+    if flat := re.search(rb"<office:document\s[^>]*office:mimetype=\"([\w./-]+)\"", head):
+        for ext, mime in _ODF.items():
+            if flat[1].decode() == mime:
+                return Detected(f"f{ext}", _EXT_MIME[f"f{ext}"], "high")
+
     if _looks_like_svg(head):
         return Detected(
             "svg", "image/svg+xml", "high", extension_mismatch=claimed_ext not in ("svg", "")
         )
+
+    start = head.lstrip(b"\xef\xbb\xbf\r\n\t ")[:15].upper()
+    for mark, ext in ((b"BEGIN:VCARD", "vcf"), (b"BEGIN:VCALENDAR", "ics")):
+        if start.startswith(mark):
+            return Detected(ext, _EXT_MIME[ext], "high")
 
     if b"<FictionBook" in head[:2048]:
         return Detected("fb2", "application/x-fictionbook+xml", "high")
@@ -166,6 +220,7 @@ def detect(path: Path, claimed_name: str | None = None) -> Detected:
 def extensions_of(mimes: list[str]) -> list[str]:
     """File name extensions for MIME types, to show people what an operation takes and gives."""
     pairs = [(m[2], m[3]) for m in _MAGIC] + list(_OOXML.values()) + list(_ODF.items())
+    pairs += [row[1:] for row in _IN_ZIP + _IN_OLE]
     pairs += list(_EXT_MIME.items()) + _OTHER
     found = [ext for mime in mimes for ext, known in pairs if known == mime]
     return list(dict.fromkeys(found))
@@ -175,11 +230,13 @@ def extensions_of(mimes: list[str]) -> list[str]:
 _OTHER = [
     ("avif", "image/avif"), ("ttf", "font/ttf"), ("aiff", "audio/x-aiff"), ("ts", "video/mp2t"),
     ("3gp", "video/3gpp"), ("zip", "application/zip"), ("iso", "application/x-iso9660-image"),
+    ("cmx", "image/x-cmx"), ("wpd", "application/vnd.wordperfect"), ("wpg", "image/x-wpg"),
 ]  # fmt: skip
 
 
 def _known() -> set[str]:
-    return set(_EXT_MIME) | {m[2] for m in _MAGIC} | {v[0] for v in _OOXML.values()}
+    more = {row[1] for row in _IN_ZIP + _IN_OLE} | set(_ODF)
+    return set(_EXT_MIME) | {m[2] for m in _MAGIC} | {v[0] for v in _OOXML.values()} | more
 
 
 def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
@@ -202,6 +259,15 @@ def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
         return "wav", "audio/x-wav"
     if head[:4] == b"RIFF" and head[8:12] == b"AVI ":
         return "avi", "video/x-msvideo"
+    if head[:4] == b"RIFF" and head[8:11] in (b"CDR", b"cdr"):
+        return "cdr", "application/vnd.corel-draw"
+    if head[:4] == b"RIFF" and head[8:12] == b"CMX1":
+        return "cmx", "image/x-cmx"
+    if head[:4] == b"\xffWPC":  # all files of WordPerfect start like this; the kind is in byte 9
+        if head[9:10] == b"\x16":
+            return "wpg", "image/x-wpg"
+        if head[9:10] == b"\x0a":
+            return "wpd", "application/vnd.wordperfect"
     if head[:4] == b"FORM" and head[8:12] in (b"AIFF", b"AIFC"):
         return "aiff", "audio/x-aiff"
     if _is_transport_stream(head):
@@ -272,9 +338,17 @@ def _zip_kind(path: Path) -> tuple[str, str]:
             for prefix, kind in _OOXML.items():
                 if any(n.startswith(prefix) for n in names) and "[Content_Types].xml" in names:
                     return kind
+            for pattern, ext, mime in _IN_ZIP:
+                if any(re.fullmatch(pattern, n, re.I) for n in names):
+                    return ext, mime
     except (zipfile.BadZipFile, OSError):
         pass
     return "zip", "application/zip"
+
+
+def _ole_kind(path: Path) -> tuple[str, str] | None:
+    streams = ole.names(path)
+    return next(((ext, mime) for name, ext, mime in _IN_OLE if name in streams), None)
 
 
 def _looks_like_dxf(head: bytes) -> bool:

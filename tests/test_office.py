@@ -6,12 +6,14 @@ import sys
 import zipfile
 from pathlib import Path
 
+import pymupdf
 import pytest
 
 from core.detect import detect
 from core.errors import OperationFailed, ValidationFailed
 from tests.officekit import VI_PARAS, make_docx, make_pptx, make_xlsx
 from tests.pdfkit import make_pdf, nfc, page_texts
+from tests.samplekit import sample
 from tests.test_pdf_ops import run
 
 pytestmark = pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice not installed")
@@ -143,6 +145,51 @@ def test_a_result_that_never_ends_is_stopped(
     monkeypatch.setattr(soffice, "_LOOK_EVERY", 0.02)  # a small file takes less than a second
     with pytest.raises(OperationFailed, match="grew without end"):
         run("office.convert", [make_docx(tmp_path / "a.docx")], {"target": "odt"}, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("name", "target", "words"),
+    [
+        ("apple 2009.pages", "docx", "Document Liberation"), ("apple 2013.pages", "docx", "A5 page"),
+        ("apple 2013.numbers", "xlsx", "Groceries"), ("apple 2018.key", "pptx", "LIBREOFFICE 6.2"),
+        ("letter.wpd", "docx", "FURTHER"),
+    ],
+)  # fmt: skip
+def test_apple_and_wordperfect_files(tmp_path: Path, name: str, target: str, words: str) -> None:
+    from core.adapters import officetext
+
+    src = sample(name, tmp_path)
+    (out,), report = run("office.convert", [src], {"target": target}, tmp_path / "1")
+    assert words.lower() in (officetext.every_text(out) or "").lower()
+    (pdf,), pdf_report = run("office.to_pdf", [src], {}, tmp_path / "2")
+    with pymupdf.open(pdf) as doc:
+        assert words.lower() in " ".join(" ".join(p.get_text() for p in doc).split()).lower()
+    charts = ["1 charts could not be read and are missing in the result."]
+    assert report.warnings == pdf_report.warnings == (charts if target == "xlsx" else [])
+    if name != "letter.wpd":
+        assert report.details["missing_words_ratio"] == 0
+        maker = "Pages" if name == "apple 2009.pages" else "LibreOffice"
+        assert pdf_report.details["made_by"] == maker
+
+
+def test_only_fitting_targets_are_offered_for_apple_files(tmp_path: Path) -> None:
+    src = sample("apple 2013.numbers", tmp_path)
+    with pytest.raises(ValidationFailed, match="can only be converted to"):
+        run("office.convert", [src], {"target": "docx"}, tmp_path / "1")
+
+
+def test_files_with_a_password_are_refused_with_the_reason(tmp_path: Path) -> None:
+    locked = tmp_path / "a.pages"
+    with zipfile.ZipFile(locked, "w") as new:
+        new.writestr("index.xml", b"\x8f\x11\x02 not readable")
+    with pytest.raises(ValidationFailed, match="Remove the password in Pages"):
+        run("office.to_pdf", [locked], {}, tmp_path / "1")
+    modern = tmp_path / "b.key"
+    with zipfile.ZipFile(modern, "w") as new:
+        new.writestr("Index/Slide.iwa", b"x")
+        new.writestr(".iwph", b"hint")
+    with pytest.raises(ValidationFailed, match="Remove the password in Keynote"):
+        run("office.to_pdf", [modern], {}, tmp_path / "2")
 
 
 def test_web_page_to_rtf(tmp_path: Path) -> None:

@@ -62,5 +62,7 @@
   "frame_rate.25 to 24": ["25 → 24", "25 → 24"],
   "angle.90": ["90°", "90°"],
   "angle.180": ["180°", "180°"],
-  "angle.270": ["270°", "270°"]
+  "angle.270": ["270°", "270°"],
+  "headings.vi": ["Vietnamese", "Tiếng Việt"],
+  "headings.en": ["English", "Tiếng Anh"]
 }

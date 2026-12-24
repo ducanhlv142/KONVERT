@@ -7,6 +7,7 @@ replaced (e.g. pypdfium2 + pikepdf) without touching plugins.
 from __future__ import annotations
 
 import contextlib
+import re
 import secrets
 import shutil
 import unicodedata
@@ -340,15 +341,93 @@ def _save(doc: Any, out: Path) -> None:
     doc.save(out, garbage=3, deflate=True)
 
 
-def render_svg_png(path: Path, dpi: int) -> bytes:
-    """Rasterise an SVG. MuPDF never fetches external resources, so a hostile SVG cannot phone home."""
+_POINTS = {"": 0.75, "px": 0.75, "pt": 1.0, "pc": 12.0, "in": 72.0, "cm": 72 / 2.54, "mm": 72 / 25.4,
+           "q": 72 / 101.6, "em": 12.0, "rem": 12.0, "ex": 6.0}  # fmt: skip
+
+
+def _open_svg(path: Path) -> Any:
+    """An SVG whose page has its real size in points.
+
+    MuPDF takes one pixel (1/96 inch) for a point, and a size in percent for a Letter page.
+    External resources are never fetched, so a hostile SVG cannot phone home."""
+    from lxml import etree
+
     try:
-        doc = pymupdf.open(path, filetype="svg")
+        data = path.read_bytes()
+        parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
+        try:
+            root = etree.fromstring(data, parser)
+        except etree.XMLSyntaxError:  # MuPDF is more patient
+            return pymupdf.open("svg", data)
+        box = [float(v) for v in re.findall(r"[-+.\deE]+", root.get("viewBox", ""))][:4]
+        given = [
+            re.fullmatch(r"\s*([\d.]+(?:[eE][-+]?\d+)?)\s*([a-zA-Z]*)\s*", root.get(side, ""))
+            for side in ("width", "height")
+        ]
+        size = [float(m[1]) * _POINTS.get(m[2].lower(), 0.75) if m else 0.0 for m in given]
+        if len(box) == 4 and box[2] > 0 and box[3] > 0:
+            if not any(size):
+                size = [box[2] * 0.75, box[3] * 0.75]
+            size[0] = size[0] or size[1] * box[2] / box[3]
+            size[1] = size[1] or size[0] * box[3] / box[2]
+        elif all(size):
+            root.set("viewBox", f"0 0 {size[0] / 0.75:g} {size[1] / 0.75:g}")
+        if all(size):
+            root.set("width", f"{size[0]:g}")
+            root.set("height", f"{size[1]:g}")
+        return pymupdf.open("svg", etree.tostring(root))
+    except OperationFailed:
+        raise
     except Exception as exc:
         raise OperationFailed("This file is not a valid SVG image.") from exc
+
+
+def vector_to_pdf(path: Path, kind: str, out: Path) -> None:
+    """SVG or XPS as PDF; lines and letters stay lines and letters."""
+    if kind == "svg":
+        doc = _open_svg(path)
+    else:
+        try:
+            doc = pymupdf.open(path, filetype=kind)
+        except Exception as exc:
+            raise OperationFailed("This file is damaged.") from exc
+    with doc:
+        if doc.page_count == 0:
+            raise OperationFailed("This file has no pages.")
+        out.write_bytes(doc.convert_to_pdf())
+
+
+def content_box(page: Any) -> Any | None:
+    """The part of a page with something on it, or None. LibreOffice paints the paper first."""
+    whole, area = pymupdf.Rect(), page.rect.get_area()
+    for number, entry in enumerate(page.get_bboxlog()):
+        box = pymupdf.Rect(entry[1]) & page.rect
+        paper = number == 0 and entry[0] == "fill-path" and box.get_area() > 0.99 * area
+        if not paper and (box.width > 0 or box.height > 0):
+            whole = pymupdf.Rect(
+                min(whole.x0, box.x0), min(whole.y0, box.y0),
+                max(whole.x1, box.x1), max(whole.y1, box.y1),
+            ) if whole.x1 > whole.x0 or whole.y1 > whole.y0 else box  # fmt: skip
+    return whole if whole.width > 0 or whole.height > 0 else None
+
+
+def crop_to_content(path: Path, margin: float = 2.0) -> None:
+    """Cut the empty paper around the drawing on every page."""
+    data = path.read_bytes()
+    with pymupdf.open("pdf", data) as doc:
+        for page in doc:
+            box = content_box(page)
+            if box is not None:
+                page.set_cropbox((box + (-margin, -margin, margin, margin)) & page.rect)
+        path.write_bytes(doc.tobytes(garbage=3, deflate=True))
+
+
+def render_svg_png(path: Path, dpi: int) -> bytes:
+    """Rasterise an SVG."""
+    doc = _open_svg(path)
     try:
         page = doc[0]
-        scale = dpi / 96  # SVG user units are CSS pixels (1/96 inch); MuPDF's page units are points
+        scale = dpi / 72
         if page.rect.width * page.rect.height * scale**2 > get_settings().max_image_pixels:
             raise OperationFailed("This SVG is too large to render at this resolution.")
         return bytes(

@@ -1,9 +1,10 @@
 "use client";
 
 import {
-  Archive, BookOpen, Braces, Captions, Clapperboard, Combine, Crop, Droplets, Eraser,
+  Archive, BookOpen, Braces, CalendarDays, Captions, Clapperboard, Combine, Crop, Droplets, Eraser,
   FileImage, FileLock2, FileOutput, FileSpreadsheet, FileText, FileType2, Film, FlipHorizontal2, Hash, Image as ImageIcon,
   Images, LayoutGrid, type LucideIcon, LockOpen, MapPinOff, Music, Package, Presentation, RotateCw, Ruler, ScanLine,
+  Contact, Shapes,
   ScanText, Scaling, Scissors, Search, Shrink, Stamp, SunMedium, Table2, Type, Wrench, X,
 } from "lucide-react";
 import { useMemo, useState, type CSSProperties } from "react";
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 const GROUP_ICONS: Record<string, LucideIcon> = {
   pdf: FileText, office: FileSpreadsheet, image: ImageIcon, media: Clapperboard, ocr: ScanText, markup: Hash, data: Braces,
-  ebook: BookOpen, cad: Ruler, subtitle: Captions, font: Type, archive: Archive,
+  ebook: BookOpen, cad: Ruler, drawing: Shapes, contacts: Contact, subtitle: Captions, font: Type, archive: Archive,
 };
 const TOOL_ICONS: Record<string, LucideIcon> = {
   "pdf.merge": Combine, "pdf.split": Scissors, "pdf.extract": FileOutput, "pdf.organize": LayoutGrid, "pdf.rotate": RotateCw,
@@ -27,6 +28,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   "image.remove_background": Eraser, "image.deskew": ScanLine, "image.to_pdf": Images, "media.convert_audio": Music,
   "media.trim": Scissors, "media.compress": Shrink, "media.to_gif": Film, "media.to_images": Images,
   "media.extract_subtitles": Captions, "archive.pack": Package, "ebook.comic_to_pdf": Images, "office.to_pdf": FileOutput,
+  "contacts.calendar": CalendarDays,
 };
 
 export function ToolIcon({ op, className }: { op: Pick<Operation, "id" | "group">; className?: string }) {

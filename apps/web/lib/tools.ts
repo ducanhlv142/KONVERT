@@ -15,6 +15,8 @@ export const GROUPS: Record<string, Group> = {
   data: { vi: "Dữ liệu", en: "Data", hue: "#2f9e5b", words: "bang table du lieu" },
   ebook: { vi: "Sách điện tử", en: "Ebooks", hue: "#9a5bd6", words: "kindle truyen sach" },
   cad: { vi: "Bản vẽ CAD", en: "CAD drawings", hue: "#1b8fd1", words: "autocad ban ve" },
+  drawing: { vi: "Bản vẽ thiết kế", en: "Drawings and layouts", hue: "#0d9f7a", words: "corel coreldraw visio publisher pagemaker xps svg emf wmf thiet ke in an" },
+  contacts: { vi: "Danh bạ và lịch", en: "Contacts and calendar", hue: "#4f6ef2", words: "dien thoai so sim iphone android outlook google lich hen su kien phone address book" },
   subtitle: { vi: "Phụ đề", en: "Subtitles", hue: "#ef6c1a", words: "phim sub" },
   font: { vi: "Phông chữ", en: "Fonts", hue: "#a8794f", words: "font chu" },
   archive: { vi: "File nén", en: "Archives", hue: "#c08a00", words: "nen giai nen winrar zip compress" },
@@ -42,6 +44,7 @@ const ALIAS: Record<string, string[]> = {
   word: ["docx", "doc"], excel: ["xlsx", "xls"], powerpoint: ["pptx", "ppt"], jpeg: ["jpg"], iphone: ["heic"],
   markdown: ["md"], latex: ["tex"], notebook: ["ipynb"], autocad: ["dwg", "dxf"], kindle: ["azw3", "mobi"],
   tif: ["tiff"], photoshop: ["psd"], "7zip": ["7z"], winrar: ["rar"], htm: ["html"], jupyter: ["ipynb"],
+  vcard: ["vcf"], ical: ["ics"],
 };
 const FILLER = new Set(["sang", "to", "thanh", "qua", "chuyen", "doi", "file", "convert", "into", "->", "→"]);
 
