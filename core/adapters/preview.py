@@ -59,15 +59,19 @@ def _main(argv: list[str]) -> int:
         if mode == "required" and not locked:
             sys.stderr.write("ERROR: This server is not set up to process files safely.\n")
             return 4
-    from core.adapters import imaging, mupdf
-
     try:
-        if kind == "pdf":
-            png = mupdf.render_page_png(source, page, width)
-        elif kind == "svg":
-            png = imaging.thumbnail_png(mupdf.render_svg_png(source, 96), width)
-        else:
+        if kind == "image":
+            from core.adapters import imaging
+
             png = imaging.thumbnail_png(source, width)
+        else:  # loading MuPDF takes longer than drawing the picture
+            from core.adapters import imaging, mupdf
+
+            png = (
+                mupdf.render_page_png(source, page, width)
+                if kind == "pdf"
+                else imaging.thumbnail_png(mupdf.render_svg_png(source, 96), width)
+            )
     except KonvertError as exc:
         sys.stderr.write(f"ERROR: {exc.user_message}\n")
         return 2

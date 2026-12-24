@@ -58,6 +58,12 @@ describe("operation matching", () => {
   ];
   const ids = (files: FileInfo[]) => applicableOperations(ops, files).map((o) => o.id);
 
+  it("offers a tool only when every kind of file it needs is there", () => {
+    const stamp = { ...op("stamp", ["application/pdf", "image/png"], 2, 2), needs: [["application/pdf"], ["image/png"]] };
+    const count = (files: FileInfo[]) => applicableOperations([stamp], files).length;
+    expect([count([pdf, png]), count([png, pdf]), count([pdf, pdf]), count([png, png])]).toEqual([1, 1, 0, 0]);
+  });
+
   it("filters by type and file count", () => {
     expect(ids([pdf])).toEqual(["pdf.rotate", "any"]);
     expect(ids([pdf, pdf])).toEqual(["pdf.merge", "stamp", "any"]);

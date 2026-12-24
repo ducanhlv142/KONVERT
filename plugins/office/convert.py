@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
 from core.adapters import mupdf, officetext, soffice
 from core.detect import detect
@@ -100,6 +100,15 @@ class OfficeToPdf(BaseOperation):
         return FidelityReport(ok=not warnings, warnings=warnings, details=details)
 
 
+def _refused() -> dict[str, JsonValue]:
+    """A text cannot become a table, and nothing is converted to what it already is."""
+    return {
+        ext: [t for other in FAMILIES.values() for t in other if other != exts or t == ext]
+        for exts in FAMILIES.values()
+        for ext in exts
+    }
+
+
 class ConvertParams(BaseModel):
     target: Literal[
         "docx",
@@ -115,7 +124,7 @@ class ConvertParams(BaseModel):
         "pptx",
         "ppt",
         "odp",
-    ] = Field("docx", title="Convert to")
+    ] = Field("docx", title="Convert to", json_schema_extra={"not_from": _refused()})
 
 
 @register_operation

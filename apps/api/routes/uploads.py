@@ -67,6 +67,15 @@ def upload_status(
     return {"total_chunks": meta["total_chunks"], "received": received}
 
 
+@router.delete("/{upload_id}", status_code=204)
+def cancel_upload(
+    upload_id: str, owner: str = Depends(get_owner), storage: LocalStorage = Depends(get_storage)
+) -> None:
+    """Forget an unfinished upload. A finished one is a file: DELETE /api/files/{id}."""
+    _load(storage, upload_id, owner)
+    storage.delete("uploads", upload_id)
+
+
 @router.put("/{upload_id}/chunks/{index}", status_code=204)
 async def put_chunk(
     upload_id: str,

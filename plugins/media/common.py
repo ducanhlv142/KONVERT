@@ -49,7 +49,8 @@ SAME_CONTAINER = {
     "asf": "wmv",
 }  # fmt: skip
 TEXT_SUBTITLES = {"subrip", "ass", "ssa", "webvtt", "mov_text", "text"}
-SUBTITLE_CODEC = {"mp4": "mov_text", "mov": "mov_text", "mkv": "copy", "webm": "webvtt"}
+SUBTITLE_CODEC = {"mp4": "mov_text", "mov": "mov_text", "mkv": "srt", "webm": "webvtt"}
+MKV_SUBTITLES = {"subrip", "ass", "ssa", "webvtt"}  # stored as they are, with their styles
 
 CRF_H264 = {"high": "18", "medium": "23", "low": "28"}
 CRF_VP9 = {"high": "24", "medium": "32", "low": "40"}
@@ -148,10 +149,10 @@ def video_args(
     subtitles = [i for i, s in enumerate(info.of("subtitle")) if s.codec in TEXT_SUBTITLES]
     if container not in SUBTITLE_CODEC:
         subtitles = []  # `compare` reports them as lost
-    for index in subtitles:
+    for number, index in enumerate(subtitles):
+        as_is = container == "mkv" and info.of("subtitle")[index].codec in MKV_SUBTITLES
         args += ["-map", f"0:s:{index}"]
-    if subtitles:
-        args += ["-c:s", SUBTITLE_CODEC[container]]
+        args += [f"-c:s:{number}", "copy" if as_is else SUBTITLE_CODEC[container]]
     if container in ("mp4", "mov"):
         args += ["-movflags", "+faststart"]
     if container == "avi":

@@ -29,7 +29,7 @@ class ConvertParams(BaseModel):
         description="htmlz = web page with pictures in a ZIP; lit, lrf, pdb = old readers.",
     )  # fmt: skip
     paper: Literal["a4", "a5", "letter"] = Field(
-        "a5", title="PDF page size", description="Only used when converting to PDF."
+        "a5", title="PDF page size", json_schema_extra={"show_if": {"target": ["pdf"]}}
     )
 
 
@@ -90,7 +90,11 @@ class EbookConvert(BaseOperation):
             report,
         )
         # Older versions of Calibre put the title into LIT files, but cannot read it from there.
-        if p.target in ("epub", "mobi", "azw3", "fb2", "lrf") and src_ext not in ("pdb", "lit"):
+        if p.target in ("epub", "mobi", "azw3", "fb2", "lrf") and src_ext not in (
+            "pdb",
+            "lit",
+            "txt",  # has no title: the book is called like the file
+        ):
             _compare_titles(inputs[0], outputs[0], work, report)
         if p.target == "pdf":
             with mupdf.open_doc(outputs[0]) as doc:
@@ -155,6 +159,7 @@ class FromDocument(BaseOperation):
     input_types: ClassVar[list[str]] = [*DOCUMENT_INPUTS, *COVERS]
     output_types: ClassVar[list[str]] = [common.EPUB]
     params_schema: ClassVar[type[BaseModel]] = FromDocumentParams
+    needs: ClassVar[list[list[str]]] = [DOCUMENT_INPUTS]
     max_inputs: ClassVar[int | None] = 2
 
     @staticmethod

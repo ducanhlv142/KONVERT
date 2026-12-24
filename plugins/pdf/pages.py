@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
 from core.adapters import mupdf, qpdf
 from core.errors import OperationFailed, ValidationFailed
@@ -42,13 +42,23 @@ class Merge(BaseOperation):
         return check_outputs(outputs, [sum(page_count(p) for p in inputs)])
 
 
+def _only(mode: str) -> dict[str, JsonValue]:
+    return {"show_if": {"mode": [mode]}}
+
+
 class SplitParams(BaseModel):
     mode: Literal["ranges", "every_n", "each_page", "bookmarks", "size"] = Field(
-        "ranges", title="Split by"
+        "each_page", title="Split by"
     )
-    ranges: str = Field("1-3,4-6", title="Ranges (mode: ranges), e.g. 1-3,4-6,7-")
-    every_n: int = Field(1, ge=1, le=10_000, title="Pages per file (mode: every_n)")
-    max_mb: float = Field(10, gt=0, le=2048, title="Max size in MB (mode: size)")
+    ranges: str = Field(
+        "1,2-", title="Page ranges, e.g. 1-3,4-6,7-", json_schema_extra=_only("ranges")
+    )
+    every_n: int = Field(
+        2, ge=1, le=10_000, title="Pages per file", json_schema_extra=_only("every_n")
+    )
+    max_mb: float = Field(
+        10, gt=0, le=2048, title="Largest file size (MB)", json_schema_extra=_only("size")
+    )
 
 
 @register_operation

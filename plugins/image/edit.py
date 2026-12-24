@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import ClassVar, Literal
 
 from PIL import Image, ImageEnhance
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
 from core.adapters import imaging, scan
 from core.config import get_settings
@@ -16,10 +16,13 @@ from core.registry import BaseOperation, FidelityReport, JobContext, register_op
 from plugins.image.common import COLOR, RASTER_TYPES, similarity, stem
 
 EDIT_TYPES = RASTER_TYPES
+LOSSY: list[JsonValue] = ["jpg", "webp", "avif", "heic"]  # formats with a quality setting
 
 
 class _Quality(BaseModel):
-    quality: int = Field(95, ge=1, le=100, title="Output quality (JPG, WebP, AVIF, HEIC)")
+    quality: int = Field(
+        95, ge=1, le=100, title="Output quality", json_schema_extra={"only_for": LOSSY}
+    )
 
 
 class EditOp(BaseOperation):
@@ -87,9 +90,8 @@ class Rotate(EditOp):
         if turns in exact:  # pixel-exact, no resampling
             op = exact[int(turns)]
             return im if op is None else im.transpose(op)
-        has_alpha = "A" in im.getbands()
-        fill = (*_rgb(p.background), 0) if has_alpha else _rgb(p.background)
-        src = im.convert("RGBA") if has_alpha else im
+        src = imaging.visible(im)
+        fill = (*_rgb(p.background), 0) if src.mode == "RGBA" else _rgb(p.background)
         return src.rotate(
             -p.angle, resample=Image.Resampling.BICUBIC, expand=p.expand, fillcolor=fill
         )
@@ -141,13 +143,22 @@ class Crop(EditOp):
         return im.crop(box)
 
 
+_IN_PIXELS: dict[str, JsonValue] = {"show_if": {"mode": ["fit", "exact"]}}
+
+
 class ResizeParams(_Quality):
     mode: Literal["fit", "exact", "percent"] = Field(
         "fit", title="Mode (fit keeps the aspect ratio)"
     )
-    width: int = Field(0, ge=0, le=20000, title="Width in px (0 = automatic)")
-    height: int = Field(0, ge=0, le=20000, title="Height in px (0 = automatic)")
-    percent: float = Field(50, gt=0, le=800, title="Scale (%) for mode percent")
+    width: int = Field(
+        1280, ge=0, le=20000, title="Width in px (0 = automatic)", json_schema_extra=_IN_PIXELS
+    )
+    height: int = Field(
+        0, ge=0, le=20000, title="Height in px (0 = automatic)", json_schema_extra=_IN_PIXELS
+    )
+    percent: float = Field(
+        50, gt=0, le=800, title="Scale (%)", json_schema_extra={"show_if": {"mode": ["percent"]}}
+    )
     only_shrink: bool = Field(True, title="Never enlarge")
 
 
@@ -197,8 +208,11 @@ class Adjust(EditOp):
 
     def transform(self, im: Image.Image, params: BaseModel) -> Image.Image:
         p = AdjustParams.model_validate(params)
-        alpha = im.getchannel("A") if "A" in im.getbands() else None
-        work = im if im.mode in ("RGB", "L") else im.convert("RGB")
+        im = imaging.eight_bit(im)
+        if im.mode != "L" or im.has_transparency_data:
+            im = imaging.visible(im)
+        alpha = im.getchannel("A") if im.mode == "RGBA" else None
+        work = im.convert("RGB") if im.mode == "RGBA" else im
         if p.brightness:
             work = ImageEnhance.Brightness(work).enhance(1 + p.brightness / 100)
         if p.contrast:
@@ -212,9 +226,13 @@ class Adjust(EditOp):
 
 
 class CompressParams(BaseModel):
-    quality: int = Field(75, ge=1, le=100, title="Quality (JPG, WebP, AVIF, HEIC)")
+    quality: int = Field(75, ge=1, le=100, title="Quality", json_schema_extra={"only_for": LOSSY})
     max_dimension: int = Field(0, ge=0, le=20000, title="Longest side in px (0 = keep size)")
-    reduce_colors: bool = Field(False, title="PNG: reduce to 256 colours (smaller, lossy)")
+    reduce_colors: bool = Field(
+        False,
+        title="PNG: reduce to 256 colours (smaller, lossy)",
+        json_schema_extra={"only_for": ["png"]},
+    )
     strip_metadata: bool = Field(True, title="Remove EXIF metadata")
 
 
@@ -244,11 +262,11 @@ class Compress(EditOp):
         im = self.transform(loaded.image, p)
         out = ctx.output_dir / f"{stem(src)}_{self.suffix}.{loaded.ext}"
         if p.reduce_colors and loaded.ext == "png":
-            has_alpha = "A" in im.getbands()
+            im = imaging.visible(im)
             im = (
-                im.convert("RGBA").quantize(256, method=Image.Quantize.FASTOCTREE)
-                if has_alpha
-                else im.convert("RGB").quantize(256, dither=Image.Dither.FLOYDSTEINBERG)
+                im.quantize(256, method=Image.Quantize.FASTOCTREE)
+                if im.mode == "RGBA"
+                else im.quantize(256, dither=Image.Dither.FLOYDSTEINBERG)
             )
         exif = None if p.strip_metadata else loaded.exif
         imaging.save(im, out, loaded.ext, quality=p.quality, exif=exif, icc=loaded.icc)
@@ -336,7 +354,9 @@ class DeskewParams(BaseModel):
         "auto", title="Mode (perspective = flatten a photographed page, rotate = straighten a scan)"
     )
     enhance: Literal["none", "grayscale", "bw"] = Field("none", title="Document look")
-    quality: int = Field(95, ge=1, le=100, title="Output quality (JPG, WebP, AVIF, HEIC)")
+    quality: int = Field(
+        95, ge=1, le=100, title="Output quality", json_schema_extra={"only_for": LOSSY}
+    )
 
 
 @register_operation

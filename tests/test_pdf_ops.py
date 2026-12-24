@@ -12,6 +12,7 @@ from core.errors import OperationFailed, ValidationFailed
 from core.pagespec import parse_groups, parse_pages
 from core.pipeline import run_operation
 from core.registry import JobContext, accepts, get_registry, load_plugins
+from plugins.pdf.common import page_count
 from tests.pdfkit import VI_LINES, make_image, make_pdf, make_scan_pdf, nfc, page_texts
 
 
@@ -77,6 +78,12 @@ def test_split_modes(tmp_path: Path) -> None:
     assert page_texts(outs[1])[0].startswith("Trang 4")
     outs, report = run("pdf.split", [src], {"mode": "size", "max_mb": 0.0001}, tmp_path / "s")
     assert len(outs) == 7 and report.ok  # one page per file at a tiny limit
+
+
+@pytest.mark.parametrize("pages", [1, 3, 9])
+def test_split_works_with_the_options_the_page_starts_with(tmp_path: Path, pages: int) -> None:
+    outs, report = run("pdf.split", [make_pdf(tmp_path / "x.pdf", pages)], {}, tmp_path)
+    assert report.ok and [page_count(o) for o in outs] == [1] * pages
 
 
 def test_split_bookmarks_without_toc(tmp_path: Path) -> None:
@@ -271,8 +278,11 @@ def test_stamp_image_keeps_original_pixels(tmp_path: Path) -> None:
     (out2,), _ = run("pdf.stamp_image", [src, jpg], {}, tmp_path / "j")
     with pymupdf.open(out2) as doc:
         assert doc[0].get_image_info()[0]["width"] == 500
-    with pytest.raises(ValidationFailed, match="PDF first"):
-        run("pdf.stamp_image", [sig, src], {}, tmp_path / "swap")
+    (swapped,), report = run("pdf.stamp_image", [sig, src], {}, tmp_path / "swap")  # any order
+    with pymupdf.open(swapped) as doc:
+        assert report.ok and doc.page_count == 2 and doc[0].get_image_info()[0]["width"] == 640
+    with pytest.raises(ValidationFailed, match="one PDF and one PNG"):
+        run("pdf.stamp_image", [src, src], {}, tmp_path / "two")
 
 
 # --- images ---------------------------------------------------------------------------------------

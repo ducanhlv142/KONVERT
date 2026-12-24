@@ -122,6 +122,58 @@ test("batch: convert several images to WebP and download a ZIP", async ({ page }
   expect(names).toContain(".webp");
 });
 
+test("an upload can be stopped", async ({ page }) => {
+  await page.goto("/");
+  await page.route("**/api/uploads/*/chunks/*", () => {}); // never answered, like a very slow line
+  const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from("Xin chào") });
+  await page.getByTestId("file-input").setInputFiles([file("một.txt"), file("hai.txt")]);
+  const stop = page.getByRole("button", { name: /^(Stop uploading|Dừng tải lên): / });
+  await expect(stop).toHaveCount(2);
+  await stop.last().click(); // still waiting for its turn
+  await expect(stop).toHaveCount(1);
+  const [gone] = await Promise.all([page.waitForResponse((r) => r.request().method() === "DELETE"), stop.click()]);
+  expect(gone.status()).toBe(204);
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "txt" })).toHaveCount(0); // stopping is no error
+  await page.unroute("**/api/uploads/*/chunks/*");
+  await page.getByTestId("file-input").setInputFiles(file("ba.txt"));
+  await expect(page.getByTestId("file-row")).toHaveCount(1);
+});
+
+test("only options that do something are shown, and required ones are asked for", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("file-input").setInputFiles(fixture);
+  await pick(page, "pdf.split");
+  const ranges = page.getByLabel(/^(Page ranges|Các khoảng trang)/);
+  const mode = page.getByLabel(/^(Split by|Tách theo)$/);
+  await expect(mode).toHaveValue("each_page");
+  await expect(ranges).toHaveCount(0);
+  await mode.selectOption("ranges");
+  await expect(ranges).toHaveValue("1,2-");
+  await run(page);
+  await done(page); // "1" and "2-" of three pages
+
+  await page.goto("/");
+  await page.getByTestId("file-input").setInputFiles(fixture);
+  await pick(page, "pdf.watermark");
+  const text = page.getByLabel(/^(Text|Nội dung chữ)$/);
+  await run(page);
+  expect(await text.evaluate((i: HTMLInputElement) => i.validity.valueMissing && i === document.activeElement)).toBe(true);
+  await expect(page.getByTestId("job-status")).toHaveCount(0);
+  await text.fill("BẢN NHÁP");
+  await run(page);
+  await done(page);
+
+  await page.goto("/");
+  await page.getByTestId("file-input").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: PNG });
+  await pick(page, "image.convert");
+  await expect(page.getByRole("radio", { name: "JPG" })).toBeChecked(); // the file is a PNG already
+  await expect(page.getByLabel(/^(Quality|Chất lượng)/).first()).toBeVisible();
+  await expect(page.getByLabel(/SVG/)).toHaveCount(0);
+  await page.locator("label").filter({ hasText: /^BMP$/ }).click();
+  await expect(page.getByLabel(/^(Quality|Chất lượng)/)).toHaveCount(0);
+});
+
 test("find a tool first, give the file later, see it in the recent results", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("tool-search").fill("png sang jpg"); // Vietnamese filler word, any language
@@ -138,6 +190,22 @@ test("find a tool first, give the file later, see it in the recent results", asy
   await expect(recent).toContainText("ảnh.jpg");
   await recent.getByRole("button", { name: "Delete now" }).click();
   await expect(page.getByText("ảnh.jpg")).toHaveCount(0);
+});
+
+test("a job goes on after a reload and the list notices its end", async ({ page }) => {
+  let asked = 0;
+  const job = { id: "j".repeat(22), operation_id: "pdf.merge", message: "", error: null, fidelity: null, expires_at: new Date(Date.now() + 3_000_000).toISOString() };
+  await page.route("**/api/jobs", (r) =>
+    r.fulfill({ json: [++asked < 2 ? { ...job, status: "running", progress: 0.5, outputs: [] } : { ...job, status: "succeeded", progress: 1, outputs: ["ket-qua.pdf"] }] }),
+  );
+  await page.goto("/");
+  const row = page.getByTestId("history").getByRole("listitem");
+  await expect(row).toContainText("Processing");
+  await expect(row).toContainText("ket-qua.pdf", { timeout: 10_000 });
+  await expect(row).toContainText("Done");
+  const calls = asked;
+  await page.waitForTimeout(3500);
+  expect(asked).toBe(calls); // nothing left to wait for
 });
 
 test("files can be dropped anywhere, but dragging a page is not a file", async ({ page }) => {

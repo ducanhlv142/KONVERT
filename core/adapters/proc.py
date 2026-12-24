@@ -13,7 +13,7 @@ from pathlib import Path
 from core.errors import OperationFailed
 
 
-def _kill_tree(proc: subprocess.Popen[bytes]) -> None:
+def kill_tree(proc: subprocess.Popen[bytes]) -> None:
     with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
         if sys.platform == "win32":  # kill() would leave Calibre's browser helper processes
             subprocess.run(  # noqa: S603
@@ -77,8 +77,8 @@ def run_limited(
     try:
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired as exc:
-        _kill_tree(proc)
+        kill_tree(proc)
         raise OperationFailed("The conversion took too long and was stopped.") from exc
     finally:
-        _kill_tree(proc)
+        kill_tree(proc)
     return proc.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")

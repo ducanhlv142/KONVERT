@@ -102,3 +102,28 @@ def _dup(op):  # type: ignore[no-untyped-def]
     r = Registry()
     r.register(op)
     r.register(op)
+
+
+def test_hints_for_the_page_name_real_options() -> None:
+    """`show_if`, `only_for`, `not_from` and `needs` are plain data: a typo would hide an option."""
+    from core.registry import get_registry, load_plugins
+
+    load_plugins()
+    seen = set()
+    for op in get_registry().describe():
+        options = op["params_schema"].get("properties", {})
+        for name, prop in options.items():
+            for other, values in prop.get("show_if", {}).items():
+                assert set(values) <= set(options[other]["enum"]), (op["id"], name)
+                assert set(values) != set(options[other]["enum"]), (op["id"], name)
+                seen.add("show_if")
+            for extension, choices in prop.get("not_from", {}).items():
+                assert set(choices) < set(prop["enum"]), (op["id"], name, extension)
+                seen.add("not_from")
+            if "only_for" in prop:
+                assert set(prop["only_for"]) & set(op["inputs"]), (op["id"], name)
+                seen.add("only_for")
+        for types in op["needs"]:
+            assert set(types) <= set(op["input_types"]), op["id"]
+            seen.add("needs")
+    assert seen == {"show_if", "not_from", "only_for", "needs"}

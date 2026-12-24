@@ -103,7 +103,7 @@ class StampParams(BaseModel):
 
 @register_operation
 class StampImage(BaseOperation):
-    """Inputs: the PDF first, then the image (PNG with transparency works best)."""
+    """Inputs: the PDF and the image, in any order (PNG with transparency works best)."""
 
     id: ClassVar[str] = "pdf.stamp_image"
     title: ClassVar[str] = "Stamp image (signature, seal)"
@@ -114,22 +114,26 @@ class StampImage(BaseOperation):
     params_schema: ClassVar[type[BaseModel]] = StampParams
     min_inputs: ClassVar[int] = 2
     max_inputs: ClassVar[int | None] = 2
+    needs: ClassVar[list[list[str]]] = [[PDF], ["image/png", "image/jpeg"]]
+
+    @staticmethod
+    def _pair(inputs: list[Path]) -> tuple[Path, Path]:
+        kinds = [detect(path).extension for path in inputs]
+        if sorted(k == "pdf" for k in kinds) != [False, True] or not {"png", "jpg"} & {*kinds}:
+            raise ValidationFailed("Choose one PDF and one PNG or JPEG image.")
+        first, second = inputs
+        return (first, second) if kinds[0] == "pdf" else (second, first)
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
         p = StampParams.model_validate(params)
-        if detect(inputs[0]).extension != "pdf" or detect(inputs[1]).extension not in (
-            "png",
-            "jpg",
-        ):
-            raise ValidationFailed("Select the PDF first, then one PNG or JPEG image.")
-        src = inputs[0]
+        src, image = self._pair(inputs)
         indexes = parse_pages(p.pages, page_count(src))
         out = ctx.output_dir / f"{stem(src)}_stamped.pdf"
         ctx.work_dir.mkdir(parents=True, exist_ok=True)
-        mupdf.stamp_image(src, inputs[1], out, p.x_pct, p.y_pct, p.width_pct, indexes)
+        mupdf.stamp_image(src, image, out, p.x_pct, p.y_pct, p.width_pct, indexes)
         return [out]
 
     def validate_output(
         self, inputs: list[Path], outputs: list[Path], params: BaseModel
     ) -> FidelityReport:
-        return check_outputs(outputs, [page_count(inputs[0])])
+        return check_outputs(outputs, [page_count(self._pair(inputs)[0])])

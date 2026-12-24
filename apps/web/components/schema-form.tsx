@@ -5,6 +5,7 @@ import { useId } from "react";
 import type { JsonSchema, SchemaProp } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { FORMAT_PARAMS, choice, term } from "@/lib/terms";
+import { choicesFor, isShown } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 
 export type Params = Record<string, unknown>;
@@ -22,8 +23,21 @@ const input =
   "h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none transition-shadow focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]";
 
 /** Renders a form from a Pydantic-generated JSON Schema (flat primitives and enums). */
-export function SchemaForm({ schema, value, onChange }: { schema: JsonSchema; value: Params; onChange: (next: Params) => void }) {
-  const props = Object.entries(schema.properties ?? {});
+export function SchemaForm({
+  schema,
+  value,
+  onChange,
+  extensions = [],
+}: {
+  schema: JsonSchema;
+  value: Params;
+  onChange: (next: Params) => void;
+  /** Kinds of the chosen files: options and choices they do not have are left out. */
+  extensions?: string[];
+}) {
+  const props = Object.entries(schema.properties ?? {})
+    .filter(([, prop]) => isShown(prop, value, extensions))
+    .map(([key, prop]) => [key, prop.not_from ? { ...prop, enum: choicesFor(prop, extensions) } : prop] as const);
   if (props.length === 0) return null;
   const set = (key: string, v: unknown) => onChange({ ...value, [key]: v });
 
@@ -135,6 +149,7 @@ function Field({ name, prop, value, onChange }: FieldProps) {
           aria-describedby={about}
           className={input}
           type={prop.format === "password" ? "password" : "text"}
+          required={(prop.minLength ?? 0) > 0}
           autoComplete={prop.format === "password" ? "new-password" : "off"}
           value={String(value ?? "")}
           onChange={(e) => onChange(e.target.value)}

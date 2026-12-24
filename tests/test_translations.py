@@ -89,7 +89,12 @@ def test_messages_are_translated() -> None:
     assert len(found) > 250  # the search itself works
     missing = [f"{file}: {text}" for text, file in found.items() if text not in catalogue]
     assert sorted(m for m in missing if m.split(": ", 1)[1] not in INTERNAL) == []
-    assert set(catalogue) - set(found) == {"Failed to fetch"}  # said by the browser
+    assert set(catalogue) - set(found) == {  # said by the browsers, and by lib/api.ts
+        "Failed to fetch",
+        "Load failed",
+        "NetworkError when attempting to fetch resource.",
+        "Request failed ({})",
+    }
     for text, vietnamese in catalogue.items():
         places = {int(n) for n in re.findall(r"\{(\d)\}", vietnamese)}
         assert places == set(range(1, text.count("{}") + 1)), text

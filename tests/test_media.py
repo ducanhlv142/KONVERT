@@ -184,6 +184,12 @@ def test_audio_tracks_and_subtitles_survive(tmp_path: Path) -> None:
     back = make(tmp_path / "back.srt", "-i", str(out), "-map", "0:s:0")
     assert "Xin chào Việt Nam" in back.read_text(encoding="utf-8")
     assert report.ok, report
+    # MKV cannot hold the subtitle format of MP4 files, but keeps others with their styles.
+    (mkv,), report = run("media.convert_video", [out], {"target": "mkv"}, tmp_path / "mkv")
+    assert report.ok and [s.codec for s in ffmpeg.probe(mkv).of("subtitle")] == ["subrip"]
+    styled = make(tmp_path / "ass.mkv", "-i", str(src), "-map", "0", "-c", "copy", "-c:s", "ass")
+    (kept,), _ = run("media.compress", [styled], {}, tmp_path / "c")
+    assert {s.codec for s in ffmpeg.probe(kept).of("subtitle")} <= {"ass", "mov_text"}
 
 
 @needs_ffmpeg

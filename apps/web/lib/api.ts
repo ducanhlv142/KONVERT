@@ -24,6 +24,12 @@ export type SchemaProp = {
   enum?: (string | number)[];
   minimum?: number;
   maximum?: number;
+  minLength?: number;
+  /** Hints of our own (docs/ARCHITECTURE.md): show the option only with these values of others… */
+  show_if?: Record<string, (string | number)[]>;
+  /** …or only for files with these extensions; and which choices a kind of file does not have. */
+  only_for?: string[];
+  not_from?: Record<string, (string | number)[]>;
 };
 
 export type Operation = {
@@ -35,6 +41,8 @@ export type Operation = {
   max_inputs: number | null;
   per_file?: boolean;
   input_types: string[];
+  /** Of each of these lists at least one file must be there, e.g. a PDF and a picture. */
+  needs?: string[][];
   output_types: string[];
   /** The same as file name extensions, e.g. ["pdf", "jpg"]. Empty = any file. */
   inputs: string[];
@@ -111,7 +119,8 @@ export async function listOperations(): Promise<Operation[]> {
 }
 
 /** Chunked upload with per-chunk retry. Resumable server-side; the client restarts from 0 on reload. */
-export async function uploadFile(file: File, onProgress: (fraction: number) => void): Promise<FileInfo> {
+export async function uploadFile(file: File, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<FileInfo> {
+  signal.throwIfAborted();
   const init = await json<{ upload_id: string; chunk_size: number; total_chunks: number }>(
     await post("/api/uploads", { filename: file.name, size: file.size }),
   );
@@ -120,16 +129,23 @@ export async function uploadFile(file: File, onProgress: (fraction: number) => v
     let attempt = 0;
     for (;;) {
       try {
-        await json(await fetch(`/api/uploads/${init.upload_id}/chunks/${i}`, { method: "PUT", body: blob }));
+        await json(await fetch(`/api/uploads/${init.upload_id}/chunks/${i}`, { method: "PUT", body: blob, signal }));
         break;
       } catch (err) {
+        if (signal.aborted) {
+          fetch(`/api/uploads/${init.upload_id}`, { method: "DELETE" }).catch(() => {});
+          throw err;
+        }
         if (++attempt >= 3) throw err;
         await new Promise((r) => setTimeout(r, 500 * attempt));
       }
     }
     onProgress((i + 1) / init.total_chunks);
   }
-  return json(await post(`/api/uploads/${init.upload_id}/complete`));
+  const info = await json<FileInfo>(await post(`/api/uploads/${init.upload_id}/complete`));
+  if (signal.aborted) deleteFile(info.file_id).catch(() => {});
+  signal.throwIfAborted();
+  return info;
 }
 
 export async function createJob(operationId: string, fileIds: string[], params: Record<string, unknown>): Promise<Job> {
@@ -171,7 +187,7 @@ export async function deleteFile(id: string): Promise<void> {
 }
 
 // True if `op` accepts a file of this type (wildcards like "image/*" are allowed).
-export function accepts(op: Operation, file: Pick<FileInfo, "mime" | "extension">): boolean {
+export function accepts(op: Pick<Operation, "input_types">, file: Pick<FileInfo, "mime" | "extension">): boolean {
   return op.input_types.some(
     (t) =>
       t === "*" ||
@@ -189,6 +205,7 @@ export function applicableOperations(ops: Operation[], files: FileInfo[]): Opera
     (op) =>
       files.length >= op.min_inputs &&
       (op.max_inputs === null || files.length <= op.max_inputs) &&
-      files.every((f) => accepts(op, f)),
+      files.every((f) => accepts(op, f)) &&
+      (op.needs ?? []).every((types) => files.some((f) => accepts({ input_types: types }, f))),
   );
 }

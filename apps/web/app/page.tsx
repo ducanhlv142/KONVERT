@@ -29,7 +29,7 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { say } from "@/lib/messages";
 import { initialPages, type PageItem } from "@/lib/pages";
-import { formatParam, otherFormat, targetFrom, toolTitle } from "@/lib/tools";
+import { formatParam, isShown, startFormat, targetFrom, toolTitle } from "@/lib/tools";
 
 const ORGANIZE = "pdf.organize";
 
@@ -47,6 +47,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const unwatch = useRef<(() => void) | null>(null);
   const counter = useRef(0);
+  const uploads = useRef(new Map<number, AbortController>());
 
   useEffect(() => {
     listOperations().then(setOps).catch((e: Error) => setError(e.message));
@@ -61,6 +62,14 @@ export default function Home() {
   useEffect(() => {
     if (allowedIn && !running) loadJobs();
   }, [allowedIn, running, loadJobs]);
+
+  // Jobs of another tab, or from before a reload: ask again until they are finished.
+  const elsewhere = jobs.some((j) => j.id !== job?.id && !TERMINAL.includes(j.status));
+  useEffect(() => {
+    if (!elsewhere) return;
+    const timer = setInterval(() => !document.hidden && loadJobs(), 3000);
+    return () => clearInterval(timer);
+  }, [elsewhere, loadJobs]);
 
   const choose = useCallback((next: Operation | null, query = "") => {
     setOpId(next?.id ?? null);
@@ -82,14 +91,17 @@ export default function Home() {
     if (!uploading && opId === null && applicable.length === 1) choose(applicable[0]);
   }, [applicable, opId, uploading, choose]);
 
-  // PNG to PNG is hardly what anyone wants: start with another format than that of the file.
-  const extension = files[0]?.extension;
+  // PNG to PNG is hardly what anyone wants, and Excel cannot become Word: start with what fits.
+  const kinds = [...new Set(files.map((f) => f.extension))].sort().join(" ");
+  const extensions = useMemo(() => kinds.split(" ").filter(Boolean), [kinds]);
   useEffect(() => {
-    if (!op || !extension) return;
-    const key = formatParam(op);
-    const other = key && otherFormat(op, extension);
-    if (key && other) setParams((p) => (p[key] === extension ? { ...p, [key]: other } : p));
-  }, [op, extension]);
+    const key = op && formatParam(op);
+    if (!key || extensions.length === 0) return;
+    setParams((p) => {
+      const format = startFormat(op, extensions, p[key]);
+      return format === null || format === p[key] ? p : { ...p, [key]: format };
+    });
+  }, [op, extensions]);
 
   // The organiser starts from the untouched document whenever its file changes.
   const organizeFile = op?.id === ORGANIZE ? files[0] : undefined;
@@ -106,21 +118,29 @@ export default function Home() {
   const onFiles = useCallback(
     async (chosen: File[]) => {
       setError(null);
-      const batch = chosen.map((file) => ({ id: ++counter.current, file }));
+      const batch = chosen.map((file) => ({ id: ++counter.current, file, stop: new AbortController() }));
+      for (const { id, stop } of batch) uploads.current.set(id, stop);
       setPending((p) => [...p, ...batch.map(({ id, file }) => ({ id, name: file.name, progress: 0 }))]);
-      for (const { id, file } of batch) {
+      for (const { id, file, stop } of batch) {
+        const show = (progress: number) => setPending((p) => p.map((x) => (x.id === id ? { ...x, progress } : x)));
         try {
-          const info = await uploadFile(file, (progress) => setPending((p) => p.map((x) => (x.id === id ? { ...x, progress } : x))));
+          const info = await uploadFile(file, show, stop.signal);
           changeFiles((f) => [...f, info]);
         } catch (e) {
-          setError(`${file.name}: ${say(lang, (e as Error).message)}`);
+          if (!stop.signal.aborted) setError(`${file.name}: ${say(lang, (e as Error).message)}`);
         } finally {
+          uploads.current.delete(id);
           setPending((p) => p.filter((x) => x.id !== id));
         }
       }
     },
     [changeFiles, lang],
   );
+
+  function stopUpload(id: number) {
+    uploads.current.get(id)?.abort();
+    setPending((p) => p.filter((x) => x.id !== id));
+  }
 
   function removeFiles(ids: string[]) {
     changeFiles((f) => f.filter((x) => !ids.includes(x.file_id)));
@@ -132,7 +152,10 @@ export default function Home() {
     setError(null);
     unwatch.current?.();
     try {
-      const body = op.id === ORGANIZE ? { pages } : params;
+      // Options that are not shown keep their defaults: nobody could see or correct them.
+      const props = op.params_schema.properties ?? {};
+      const shown = Object.entries(params).filter(([key]) => !props[key] || isShown(props[key], params, extensions));
+      const body = op.id === ORGANIZE ? { pages } : Object.fromEntries(shown);
       const created = await createJob(op.id, files.map((f) => f.file_id), body);
       setJob(created);
       unwatch.current = watchJob(created.id, setJob, () => setError(t("connLost")));
@@ -194,7 +217,7 @@ export default function Home() {
           <>
             <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div className="grid gap-4 lg:sticky lg:top-24">
-                <FileList files={files} pending={pending} showOrder={!op?.per_file} locked={running} onChange={(next) => changeFiles(() => next)} onRemove={removeFiles} />
+                <FileList files={files} pending={pending} showOrder={!op?.per_file} locked={running} onChange={(next) => changeFiles(() => next)} onRemove={removeFiles} onStop={stopUpload} />
                 <FileDrop small onFiles={onFiles} busy={uploading || running} />
               </div>
 
@@ -217,7 +240,7 @@ export default function Home() {
                     {organizeFile?.pages && !organizeFile.encrypted ? (
                       <PageGrid fileId={organizeFile.file_id} pageCount={organizeFile.pages} value={pages} onChange={setPages} />
                     ) : (
-                      op.id !== ORGANIZE && <SchemaForm schema={op.params_schema} value={params} onChange={setParams} />
+                      op.id !== ORGANIZE && <SchemaForm schema={op.params_schema} value={params} onChange={setParams} extensions={extensions} />
                     )}
                   </Conversion>
                 ) : files.length === 0 ? null : applicable.length > 0 ? (

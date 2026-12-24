@@ -226,6 +226,9 @@ def test_every_reader_is_named_right(tmp_path: Path) -> None:
         (out, *_), _ = run(
             "markup.convert", [tmp_path / "báo cáo.md"], {"target": target}, tmp_path / target
         )
+        if target == "wiki":  # the anchors that Pandoc puts before headings are no lost content
+            _, report = run("markup.convert", [out], {"target": "md"}, tmp_path / "anchors")
+            assert not any("raw" in w for w in report.warnings), report
         again, _ = load(out, tmp_path / f"{target}-again")
         assert len(words - set(re.findall(r"\w+", text_of(again)))) <= 1, target
         assert shape(again)["headings"] >= 2, target  # some read the title as a heading

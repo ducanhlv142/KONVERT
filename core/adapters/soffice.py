@@ -4,21 +4,25 @@ Safety:
 * every call gets a throw-away user profile, so jobs cannot affect each other (and parallel
   conversions never fight over a profile lock);
 * macros are disabled and external links are never updated (see `_PROFILE_XCU`);
-* the process runs in its own session and the whole group is killed on timeout.
+* the process runs in its own session and the whole group is killed on timeout, or when the result
+  grows out of all proportion (see `_run`).
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
+import time
+import zipfile
 from pathlib import Path
 
 from core import sandbox
+from core.adapters.proc import kill_tree
 from core.config import get_settings
 from core.errors import OperationFailed
 
@@ -43,7 +47,7 @@ FILTERS: dict[str, str | None] = {
     "docx": "docx:MS Word 2007 XML",
     "doc": "doc:MS Word 97",
     "odt": "odt",
-    "rtf": "rtf",
+    "rtf": "rtf:Rich Text Format",  # by name: for a web page LibreOffice does not find it itself
     "txt": "txt:Text (encoded):UTF8",
     "html": "html",
     "xlsx": "xlsx:Calc MS Excel 2007 XML",
@@ -84,7 +88,8 @@ def convert(src: Path, src_ext: str, target: str, out_dir: Path, work_dir: Path)
     staging = work_dir / "lo-out"
     staging.mkdir(exist_ok=True)
     neutral = work_dir / f"input.{src_ext}"
-    shutil.copyfile(src, neutral)
+    if (src_ext, target) != ("docx", "txt") or not _end_with_paragraph(src, neutral):
+        shutil.copyfile(src, neutral)
 
     # A new folder each time: LibreOffice names its control socket after it, and inside the sandbox
     # an old socket cannot be removed, so the same name would not work twice.
@@ -108,6 +113,25 @@ def convert(src: Path, src_ext: str, target: str, out_dir: Path, work_dir: Path)
     return final
 
 
+def _end_with_paragraph(src: Path, copy: Path) -> bool:
+    """Write `copy` with an empty paragraph at the end if the document ends with a table.
+
+    Word always puts one there, other programs may not. LibreOffice then writes the last cell of
+    the table to a text file again and again, without end."""
+    part = "word/document.xml"
+    with contextlib.suppress(zipfile.BadZipFile, KeyError), zipfile.ZipFile(src) as old:
+        xml = old.read(part)
+        start = xml.rfind(b"</w:tbl>") + len(b"</w:tbl>")
+        if start < len(b"</w:tbl>") or re.search(rb"<w:p[ />]", xml[start:]):
+            return False
+        with zipfile.ZipFile(copy, "w", zipfile.ZIP_DEFLATED) as new:
+            for item in old.infolist():
+                data = xml[:start] + b"<w:p/>" + xml[start:] if item.filename == part else None
+                new.writestr(item, old.read(item) if data is None else data)
+        return True
+    return False
+
+
 def _run(exe: str, profile: Path, target: str, staging: Path, src: Path, work_dir: Path) -> None:
     cmd = [
         exe, "--headless", "--norestore", "--nolockcheck", "--nodefault", "--nofirststartwizard",
@@ -122,23 +146,34 @@ def _run(exe: str, profile: Path, target: str, staging: Path, src: Path, work_di
     proc = subprocess.Popen(  # noqa: S603
         cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True
     )
+    end = time.monotonic() + get_settings().engine_timeout
     try:
-        proc.communicate(timeout=get_settings().engine_timeout)
-    except subprocess.TimeoutExpired as exc:
-        _kill_group(proc)
-        raise OperationFailed("The conversion took too long and was stopped.") from exc
-    finally:
-        _kill_group(proc)  # LibreOffice sometimes leaves its worker (oosplash/soffice.bin) behind
+        while True:
+            try:
+                proc.communicate(timeout=1)
+                break
+            except subprocess.TimeoutExpired:
+                if time.monotonic() > end:
+                    raise OperationFailed("The conversion took too long and was stopped.") from None
+                if _size(staging) > _ENOUGH + 50 * src.stat().st_size:
+                    raise OperationFailed(
+                        "The result grew without end, so the conversion was stopped."
+                    ) from None
+    finally:  # LibreOffice sometimes leaves its worker (oosplash/soffice.bin) behind
+        if sys.platform != "win32" or proc.poll() is None:
+            kill_tree(proc)
+
+
+_ENOUGH = 300 * 1024 * 1024
+
+
+def _size(folder: Path) -> int:
+    total = 0
+    for path in folder.iterdir():
+        with contextlib.suppress(OSError):  # renamed or removed in this moment
+            total += path.stat().st_size
+    return total
 
 
 def _safe_stem(src: Path) -> str:
     return src.stem or "document"
-
-
-def _kill_group(proc: subprocess.Popen[bytes]) -> None:
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        if sys.platform == "win32":
-            proc.kill()
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)
-    proc.wait()

@@ -47,11 +47,18 @@ _VIETNAMESE = re.compile("[ăđơưĂĐƠƯ\u1ea0-\u1ef9]")
 PICTURE_FILES = {"md", "tex", "typ", "rst", "org", "adoc", "wiki"}  # pictures come as own files
 
 
+def _refused(kind: str) -> list[str]:
+    """Results that make no sense for this source: the same format, or a layout we would lose."""
+    same = {t for t in WRITERS if READERS.get(t) == READERS[kind]}
+    return sorted(same | (LAYOUT_TARGETS if kind in LAYOUT_SOURCES else set()))
+
+
 class ConvertParams(BaseModel):
     target: Literal[
         "docx", "pdf", "html", "md", "odt", "rtf", "txt", "tex", "typ", "rst", "org", "adoc",
         "wiki", "ipynb", "pptx",
-    ] = Field("docx", title="Convert to")  # fmt: skip
+    ] = Field("docx", title="Convert to",
+              json_schema_extra={"not_from": {k: list(_refused(k)) for k in READERS}})  # fmt: skip
     toc: bool = Field(False, title="Table of contents")
     numbered: bool = Field(False, title="Number the headings")
 
@@ -66,9 +73,15 @@ def _kind(path: Path) -> str:
     return ext
 
 
-def _raw(tree: dict[str, Any]) -> list[str]:
-    """Formats of the pieces that were only passed along, e.g. "html"."""
-    return [n["c"][0] for n in pandoc.walk(tree) if n["t"] in ("RawBlock", "RawInline")]
+# Marks a place or a style and shows nothing itself, like the anchors in MediaWiki headings or the
+# place for its footnotes, which are read as footnotes anyway.
+_EMPTY_TAG = re.compile(r"\s*(</?(span|div|references)\b[^>]*>|<!--.*?-->)\s*", re.S)
+
+
+def _raw(tree: dict[str, Any], content: bool = False) -> list[str]:
+    """Formats of the pieces that were only passed along, e.g. "html". `content`: not mere tags."""
+    pieces = [n["c"] for n in pandoc.walk(tree) if n["t"] in ("RawBlock", "RawInline")]
+    return [form for form, text in pieces if not (content and _EMPTY_TAG.fullmatch(text))]
 
 
 # "show raw: set text(font: f) if f != none", also in Pandoc's own Typst files: Pandoc's reader then
@@ -233,7 +246,7 @@ class Convert(BaseOperation):
                 f"{missing} pictures are not inside the file and could not be included."
             )
             want["pictures"] -= missing
-        if lost := [f for f in _raw(source) if not f.startswith(p.target)]:
+        if lost := [f for f in _raw(source, content=True) if not f.startswith(p.target)]:
             report.warnings.append(f"{len(lost)} pieces of raw {lost[0]} code were left out.")
         text = _result_text(outputs[0], p.target, work / "out")
         words = text_of([source["meta"].get("title"), source["blocks"]])

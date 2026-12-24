@@ -6,7 +6,6 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 
 - Checked in Chrome and in the browser of the desktop app, in both languages and themes, on wide and phone-sized windows. Firefox, Safari, real phones and screen readers have not been tried.
 - **Vietnamese messages:** the sentence is translated, but technical details inside it (names of drawing elements, a reason in brackets) stay as the server or the engine words them.
-- An upload that has started cannot be stopped on the page; reload it to do so.
 - The list of recent results shows the newest 50 jobs.
 
 ## More formats (0.13)
@@ -132,9 +131,11 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Spreadsheets:** CSV export writes the first sheet only. Wide sheets are paginated by LibreOffice's print layout when exported to PDF (columns can spill to extra pages).
 - **LibreOffice start-up** costs about one to three seconds per file because each job needs its own profile (isolation over speed). Large batches of Office files are therefore slow.
 - **Images:** HEIC/AVIF are read and written through Pillow plugins (libheif / libavif codecs). Encoder availability depends on the wheel build; if a codec is missing the job fails with a clear message. *Convert* keeps animations between GIF and WebP (or writes one picture per frame) and splits multi-page TIFFs; the edit operations (rotate, crop, ...) refuse multi-frame files rather than silently keeping only the first frame.
+- **Greys with more than 8 bits** keep all their steps only as PNG, TIFF and JPEG 2000. Other formats and “Brightness / contrast” reduce them to 256 steps. Files with 32 bits or decimals do not say which value is white: the usual limits (1, 255, 65535) are assumed, and other ranges are stretched from the darkest to the brightest value.
+- **GIF** knows only visible and invisible pixels: soft edges of a transparent picture are drawn on the chosen background colour.
 - **Metadata:** *Remove EXIF/GPS* edits JPEGs at byte level (pixels untouched; a minimal orientation tag is kept so the picture is not shown sideways). For PNG/WebP/TIFF the image is re-saved. Other containers (XMP in PDF, MakerNotes in RAW) are not handled; RAW photos are unsupported.
 - **Straighten document photo** finds the page as the largest four-sided region and flattens it using a pinhole-camera estimate of the aspect ratio (principal point assumed at the image centre). It needs a page that contrasts with the background and whose four corners are visible; otherwise it only corrects rotation. Extreme angles or curved (book) pages are not flattened.
-- **Image previews** (thumbnails in the file list) are rendered inside the API process like PDF thumbnails (size-capped, cached). They share the Phase 7 hardening item.
+- **Previews** (thumbnails of pictures and PDF pages) are drawn in a process of their own, started for each one. That takes one to two seconds the first time; afterwards they come from a cache.
 - The pixel cap (`KONVERT_MAX_IMAGE_PIXELS`, default 100 MP) refuses larger images instead of exhausting memory; SVGs are rasterised by MuPDF, which never loads external resources.
 
 ## Phase 1 (PDF)

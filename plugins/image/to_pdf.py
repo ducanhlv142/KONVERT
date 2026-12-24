@@ -7,8 +7,9 @@ from typing import ClassVar, Literal
 
 from pydantic import BaseModel, Field
 
-from core.adapters import mupdf
+from core.adapters import imaging, mupdf
 from core.registry import BaseOperation, FidelityReport, JobContext, register_operation
+from plugins.image.common import RASTER_TYPES, READ_ONLY_TYPES
 from plugins.pdf.common import page_count
 
 
@@ -23,16 +24,7 @@ class ImagesToPdf(BaseOperation):
     title: ClassVar[str] = "Images to PDF"
     title_vi: ClassVar[str] = "Ảnh sang PDF"
     group: ClassVar[str] = "image"
-    input_types: ClassVar[list[str]] = [
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-        "image/gif",
-        "image/bmp",
-        "image/tiff",
-        "image/heic",
-        "image/avif",
-    ]
+    input_types: ClassVar[list[str]] = [*RASTER_TYPES, *READ_ONLY_TYPES]
     output_types: ClassVar[list[str]] = ["application/pdf"]
     params_schema: ClassVar[type[BaseModel]] = ImagesToPdfParams
     max_inputs: ClassVar[int | None] = None
@@ -46,18 +38,13 @@ class ImagesToPdf(BaseOperation):
     def validate_output(
         self, inputs: list[Path], outputs: list[Path], params: BaseModel
     ) -> FidelityReport:
-        expected = sum(_frames(p) for p in inputs)
-        ok = page_count(outputs[0]) == expected
-        return FidelityReport(
-            ok=ok, warnings=[] if ok else ["Page count does not match the images."]
-        )
-
-
-def _frames(path: Path) -> int:
-    from PIL import Image
-
-    try:
-        with Image.open(path) as im:
-            return max(1, int(getattr(im, "n_frames", 1)))
-    except Exception:
-        return 1
+        pages, warnings = 0, []
+        for path in inputs:
+            loaded = imaging.open_image(path)
+            pages += loaded.frames if loaded.ext == "tiff" else 1
+            if loaded.frames > 1 and loaded.ext != "tiff":
+                warnings.append(f"“{path.name}” moves; only its first picture is in the PDF.")
+        ok = page_count(outputs[0]) == pages
+        if not ok:
+            warnings.append("Page count does not match the images.")
+        return FidelityReport(ok=ok, warnings=warnings)

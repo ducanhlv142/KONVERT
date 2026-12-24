@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.14.1 — Every tool works as it opens
+
+Every tool was run once with the options the page starts with. What did not give a result, or offered something that could not work, was changed:
+
+- **Only what fits is offered.** The formats a file cannot become are left out (Excel → Word, Word → Word, Word → PDF in “Documents as text”, which would lose the layout), and options that do nothing with the file or the chosen format are hidden, such as the quality of a PNG or the size limit when splitting by bookmarks.
+- **Split PDF** starts with one file per page; the old ranges `1-3,4-6` failed for every PDF with fewer than 6 pages.
+- **HTML → RTF** never worked; it does now.
+- **Resize image** starts with a width of 1280 px instead of no size at all.
+- **MP4 with subtitles → MKV** failed, because MKV cannot hold the subtitle format of MP4 files. They are stored as SRT now; ASS and other formats are still copied with their styles.
+- **Images to PDF** also takes PSD, JPEG 2000, TGA, ICO, QOI and the other formats that can only be read. For a moving picture it says that only the first one is used.
+- **Stamp image** takes the PDF and the picture in any order and is offered only when both are there. **Make an EPUB** is no longer offered for a picture alone.
+- A field that must be filled in, such as the text of a watermark, is pointed out before anything is sent.
+- Previews of pictures appear sooner: they no longer wait for the PDF engine to load.
+- An upload can be stopped; the part already sent is deleted from the server at once.
+- After a reload, the list of recent results follows conversions that are still running.
+- Connection errors are shown in Vietnamese too.
+
+Every offered pair of formats was tried as well (787 of them), and pictures with unusual colours against every format. Wrong results that this brought to light:
+
+- **Greys with 16 bits** (scanners, medical and scientific pictures), 32 bits or decimals came out almost white as JPG, WebP, PDF and others, without a warning.
+- **Transparent pictures** became black as GIF. PNG and GIF files with a palette or one transparent colour, as many logos are, lost their transparent ground as WebP, AVIF, TIFF, HEIC and BMP, and when the brightness was changed.
+- **Edited TIFF files** could be unreadable, because they kept the storage details of the old file.
+- **A Word file that ends with a table → TXT** let LibreOffice write without end until the disk was full. This is fixed, and any result that grows out of proportion is stopped now. On Windows, LibreOffice is also really ended when it takes too long.
+- Two false alarms are gone: lost “raw html” in MediaWiki files, and the title of a book made from a TXT file.
+
 ## 0.14.0 — New web page
 
 - **New look in the KUVKO colours**, light and dark (follows the system, can be switched). A split-flap board shows what becomes what: it cycles through examples on the start page, spins while a file is converted and settles on the result. Movement is switched off for people who asked their system for less of it.

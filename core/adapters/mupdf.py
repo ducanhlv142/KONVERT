@@ -287,7 +287,7 @@ def stamp_image(
         if im.format not in ("JPEG", "PNG"):
             prepared = out.parent / ".work" / "stamp.png"
             prepared.parent.mkdir(parents=True, exist_ok=True)
-            im.convert("RGBA").save(prepared)
+            imaging.visible(im).convert("RGBA").save(prepared)
     doc = open_doc(src)
     try:
         for index in indexes:
@@ -393,7 +393,7 @@ def expand_frames(images: list[Path], work_dir: Path) -> list[Path]:
         if frames > 1 and is_tiff:
             for i, frame in enumerate(imaging.iter_frames(path)):
                 target = work_dir / f"tiff{n}_{i:04d}.png"
-                frame.convert("RGBA" if "A" in frame.getbands() else "RGB").save(target)
+                imaging.visible(frame).save(target)
                 out.append(target)
         else:
             out.append(path)
@@ -430,7 +430,7 @@ def images_to_pdf(
                 if needs_rewrite:
                     fixed = ImageOps.exif_transpose(im)
                     path = work_dir / f"img{n}.png"
-                    fixed.convert("RGBA" if "A" in fixed.getbands() else "RGB").save(path)
+                    imaging.visible(fixed).save(path)
                     w, h = fixed.size
                 else:
                     w, h = im.size

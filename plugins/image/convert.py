@@ -28,8 +28,15 @@ class ConvertParams(BaseModel):
         title="Moving pictures",
         description="keep = stay moving where the format can (GIF, WebP, PNG, AVIF); "
         "frames = one file per frame.",
+        json_schema_extra={"only_for": ["gif", "webp", "png", "avif", "tiff"]},
     )
-    quality: int = Field(90, ge=1, le=100, title="Quality (JPG, WebP, AVIF, HEIC)")
+    quality: int = Field(
+        90,
+        ge=1,
+        le=100,
+        title="Quality",
+        json_schema_extra={"show_if": {"target": ["jpg", "webp", "avif", "heic"]}},
+    )
     keep_metadata: bool = Field(True, title="Keep EXIF metadata")
     background: str = Field(
         "#ffffff",
@@ -37,7 +44,11 @@ class ConvertParams(BaseModel):
         title="Background for transparency",
         json_schema_extra=COLOR,
     )
-    svg_dpi: int = Field(96, ge=36, le=600, title="SVG resolution (DPI)")
+    svg_dpi: int = Field(96, ge=36, le=600, title="SVG resolution (DPI)",
+                         json_schema_extra={"only_for": ["svg"]})  # fmt: skip
+
+
+_TIFF_MODES = {"1", "L", "LA", "RGB", "RGBA", "CMYK", "I;16", "I", "F"}  # kept as they are
 
 
 @register_operation
@@ -87,13 +98,11 @@ class Convert(BaseOperation):
             return [out]
         if p.target in ("tiff", "gif"):  # these can hold several frames in one file
             out = ctx.output_dir / f"{base}.{p.target}"
-            prepared = [_prep(f, p) for f in frames]
-            kwargs: dict[str, object] = {"save_all": True, "append_images": prepared[1:]}
-            if p.target == "tiff":
-                kwargs["compression"] = "tiff_lzw"
+            if p.target == "gif":
+                imaging.save_animation(frames, out, "gif", p.quality)
             else:
-                kwargs["loop"] = 0
-            prepared[0].save(out, "TIFF" if p.target == "tiff" else "GIF", **kwargs)
+                first, *more = [f if f.mode in _TIFF_MODES else imaging.visible(f) for f in frames]
+                first.save(out, "TIFF", save_all=True, append_images=more, compression="tiff_lzw")
             return [out]
         outs: list[Path] = []
         for i, frame in enumerate(frames):
@@ -135,12 +144,6 @@ class Convert(BaseOperation):
         return FidelityReport(
             ok=not warnings, warnings=warnings, details={"difference": round(diff, 2)}
         )
-
-
-def _prep(frame: Image.Image, p: ConvertParams) -> Image.Image:
-    if p.target == "gif":
-        return frame.convert("RGB").convert("P", palette=Image.Palette.ADAPTIVE)
-    return frame.convert("RGBA" if "A" in frame.getbands() else "RGB")
 
 
 def _is_svg(path: Path) -> bool:

@@ -5,7 +5,7 @@ import { Board, spread } from "@/components/board";
 import type { Operation } from "@/lib/api";
 import { say } from "@/lib/messages";
 import { choice, term } from "@/lib/terms";
-import { byGroup, fileTypes, minutesLeft, otherFormat, plain, resultLabel, searchTools, targetFrom } from "@/lib/tools";
+import { byGroup, choicesFor, fileTypes, isShown, minutesLeft, plain, resultLabel, searchTools, startFormat, targetFrom } from "@/lib/tools";
 
 const op = (id: string, title: string, title_vi: string, inputs: string[], outputs: string[], target?: string[]): Operation => ({
   id,
@@ -51,9 +51,27 @@ describe("finding a tool", () => {
     expect(targetFrom(convert, "heic → jpeg")).toBe("jpg");
     expect(targetFrom(convert, "ảnh")).toBeNull();
     expect(targetFrom(merge, "pdf")).toBeNull();
-    expect(otherFormat(convert, "png")).toBe("jpg");
-    expect(otherFormat(convert, "heic")).toBe("png");
-    expect(otherFormat(merge, "pdf")).toBeNull();
+  });
+
+  it("starts with a format that fits the file", () => {
+    expect(startFormat(convert, ["png"], "png")).toBe("jpg");
+    expect(startFormat(convert, ["heic"], "png")).toBe("png");
+    expect(startFormat(convert, ["png"], "webp")).toBe("webp");
+    expect(startFormat(merge, ["pdf"], undefined)).toBeNull();
+    const target = { enum: ["docx", "odt", "xlsx", "ods"], not_from: { docx: ["xlsx", "ods"], xlsx: ["docx", "odt"] } };
+    const convertOffice = { ...office, params_schema: { properties: { target } } };
+    expect(choicesFor(target, ["xlsx"])).toEqual(["xlsx", "ods"]);
+    expect(choicesFor(target, ["docx", "xlsx"])).toEqual(target.enum); // nothing in common
+    expect(startFormat(convertOffice, ["xlsx"], "docx")).toBe("ods");
+    expect(startFormat(convertOffice, ["docx"], "docx")).toBe("odt");
+  });
+
+  it("leaves out options that do nothing", () => {
+    const quality = { show_if: { target: ["jpg", "webp"] } };
+    expect(isShown(quality, { target: "jpg" }, [])).toBe(true);
+    expect(isShown(quality, { target: "png" }, [])).toBe(false);
+    expect(isShown({ only_for: ["svg"] }, {}, ["png"])).toBe(false);
+    expect(isShown({ only_for: ["svg"] }, {}, ["png", "svg"])).toBe(true);
   });
 
   it("keeps the groups in order and shows unknown ones last", () => {
@@ -102,7 +120,8 @@ describe("what is shown", () => {
     expect(say("vi", "a b.epub: This book could not be converted. It may be damaged or unsupported. (KeyError: 'x')")).toBe(
       "a b.epub: Không chuyển được sách này. File có thể bị hỏng hoặc không được hỗ trợ. (KeyError: 'x')",
     );
-    expect(say("vi", "Please check: Quality (JPG, WebP, AVIF, HEIC); Convert to.")).toBe("Hãy kiểm tra lại: Chất lượng (JPG, WebP, AVIF, HEIC); Chuyển sang.");
+    expect(say("vi", "Please check: Page ranges, e.g. 1-3,4-6,7-; Convert to.")).toBe("Hãy kiểm tra lại: Các khoảng trang, ví dụ 1-3,4-6,7-; Chuyển sang.");
+    expect(say("vi", "Request failed (502)")).toBe("Máy chủ không trả lời đúng (502).");
     expect(say("vi", "Something new: 5.")).toBe("Something new: 5.");
   });
 

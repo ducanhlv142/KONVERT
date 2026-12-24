@@ -24,11 +24,16 @@ class ConvertParams(BaseModel):
     target: Literal["xlsx", "csv", "tsv", "json", "jsonl", "yaml", "xml", "md", "html"] = Field(
         "xlsx", title="Convert to", description="md and html = a table for documents and web pages."
     )
-    header: bool = Field(True, title="The first row holds the column names (CSV, TSV, Excel)")
+    header: bool = Field(
+        True,
+        title="The first row holds the column names",
+        json_schema_extra={"only_for": ["csv", "tsv", "xlsx", "xls", "txt"]},
+    )
     numbers: bool = Field(
         True,
         title="Recognise numbers in text files",
         description="Codes such as 007 and phone numbers always stay as they are.",
+        json_schema_extra={"only_for": ["csv", "tsv", "txt"]},
     )
 
 

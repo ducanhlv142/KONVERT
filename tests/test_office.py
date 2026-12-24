@@ -117,6 +117,41 @@ def test_office_to_office_roundtrips(tmp_path: Path) -> None:
     assert "Kế hoạch kinh doanh" in _text(pdf)
 
 
+def test_text_of_a_document_that_ends_with_a_table(tmp_path: Path) -> None:
+    """LibreOffice repeated the last cell until the disk was full."""
+    import docx
+
+    doc = docx.Document()
+    doc.add_paragraph("Bảng giá")
+    table = doc.add_table(2, 2)
+    for i, words in enumerate(("Phở bò", "55000", "Bún chả", "45000")):
+        table.cell(i // 2, i % 2).text = words
+    doc.save(str(tmp_path / "t.docx"))
+    (txt,), report = run("office.convert", [tmp_path / "t.docx"], {"target": "txt"}, tmp_path)
+    text = txt.read_text(encoding="utf-8-sig")
+    assert (
+        text.split() == ["Bảng", "giá", "Phở", "bò", "55000", "Bún", "chả", "45000"] and report.ok
+    )
+
+
+def test_a_result_that_never_ends_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from core.adapters import soffice
+
+    monkeypatch.setattr(soffice, "_ENOUGH", -(10**12))  # anything is too much
+    with pytest.raises(OperationFailed, match="grew without end"):
+        run("office.convert", [make_docx(tmp_path / "a.docx")], {"target": "odt"}, tmp_path)
+
+
+def test_web_page_to_rtf(tmp_path: Path) -> None:
+    page = tmp_path / "a.html"
+    page.write_text(f"<meta charset=utf-8><h1>Tin</h1><p>{VI_PARAS[0]}</p>", encoding="utf-8")
+    (rtf,), _ = run("office.convert", [page], {"target": "rtf"}, tmp_path / "1")
+    (txt,), _ = run("office.convert", [rtf], {"target": "txt"}, tmp_path / "2")
+    assert nfc(VI_PARAS[0]) in nfc(txt.read_text(encoding="utf-8-sig"))
+
+
 def test_xlsx_to_csv_is_utf8(tmp_path: Path) -> None:
     (csv,), _ = run("office.convert", [make_xlsx(tmp_path / "b.xlsx")], {"target": "csv"}, tmp_path)
     assert "Phở bò Hà Nội,12,55000" in csv.read_text(encoding="utf-8")

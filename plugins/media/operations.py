@@ -74,7 +74,9 @@ class ConvertAudioParams(BaseModel):
     bitrate: Literal["128", "192", "256", "320"] = Field(
         "192",
         title="Bitrate (kbit/s)",
-        description="Ignored for the lossless formats WAV, FLAC, ALAC and AIFF.",
+        json_schema_extra={
+            "show_if": {"target": ["mp3", "m4a", "ogg", "opus", "aac", "wma", "ac3"]}
+        },
     )
 
 

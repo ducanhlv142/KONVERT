@@ -1,4 +1,4 @@
-import type { FileInfo, Operation } from "@/lib/api";
+import type { FileInfo, Operation, SchemaProp } from "@/lib/api";
 import type { Lang } from "@/lib/i18n";
 import { FORMAT_PARAMS } from "@/lib/terms";
 
@@ -105,11 +105,25 @@ export function fileTypes(op: Operation): string {
   return `${few(op.inputs, 2)} → ${few(op.outputs, 3)}`;
 }
 
-/** The first format on offer that is not the one the file already has. */
-export function otherFormat(op: Operation, extension: string): string | null {
+/** The choices of an option that all these kinds of files have. */
+export function choicesFor(prop: SchemaProp, extensions: string[]): (string | number)[] {
+  const all = prop.enum ?? [];
+  const left = all.filter((c) => !extensions.some((e) => prop.not_from?.[e]?.includes(c)));
+  return left.length ? left : all;
+}
+
+/** False for options that do nothing with these files or with the other values. */
+export const isShown = (prop: SchemaProp, values: Record<string, unknown>, extensions: string[]) =>
+  Object.entries(prop.show_if ?? {}).every(([key, wanted]) => wanted.includes(values[key] as string)) &&
+  (!prop.only_for || extensions.length === 0 || extensions.some((e) => prop.only_for!.includes(e)));
+
+/** The format to start with: the current one, unless the file has it already or cannot become it. */
+export function startFormat(op: Operation, extensions: string[], current: unknown): string | null {
   const key = formatParam(op);
-  const choices = (key ? (op.params_schema.properties?.[key].enum ?? []) : []).map(String);
-  return choices.find((c) => c !== extension) ?? null;
+  if (!key) return null;
+  const choices = choicesFor(op.params_schema.properties![key], extensions).map(String);
+  const fresh = choices.filter((c) => !extensions.includes(c));
+  return fresh.includes(String(current)) ? String(current) : (fresh[0] ?? choices[0] ?? null);
 }
 
 /** "heic to jpg": the wanted result, as far as the tool can make it. */

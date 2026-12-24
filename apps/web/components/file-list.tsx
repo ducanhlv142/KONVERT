@@ -41,6 +41,7 @@ export function FileList({
   locked,
   onChange,
   onRemove,
+  onStop,
 }: {
   files: FileInfo[];
   pending: Pending[];
@@ -48,6 +49,7 @@ export function FileList({
   locked: boolean;
   onChange: (files: FileInfo[]) => void;
   onRemove: (ids: string[]) => void;
+  onStop: (id: number) => void;
 }) {
   const { t } = useI18n();
   const total = files.reduce((sum, f) => sum + f.size, 0);
@@ -107,9 +109,12 @@ export function FileList({
 
       {pending.map((p) => (
         <div key={p.id} className="grid animate-rise gap-2 rounded-2xl border border-line bg-surface p-3.5 text-sm">
-          <div className="flex justify-between gap-3">
-            <span className="truncate">{p.name}</span>
+          <div className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 truncate">{p.name}</span>
             <span className="text-muted tabular-nums">{Math.round(p.progress * 100)}%</span>
+            <Button variant="ghost" size="icon" className="-my-1.5 size-8" aria-label={`${t("stopUpload")}: ${p.name}`} title={t("stopUpload")} onClick={() => onStop(p.id)}>
+              <X className="size-4" aria-hidden />
+            </Button>
           </div>
           <Progress value={p.progress} label={`${t("uploading")}: ${p.name}`} />
         </div>

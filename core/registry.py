@@ -52,6 +52,7 @@ class Operation(Protocol):
     max_inputs: ClassVar[int | None]
     secret_params: ClassVar[tuple[str, ...]]
     per_file: ClassVar[bool]
+    needs: ClassVar[list[list[str]]]
 
     def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]: ...
 
@@ -70,6 +71,9 @@ class BaseOperation:
     # True = the operation handles ONE input; the pipeline repeats it for every selected file
     # (batch), giving each file its own outputs. `run` and `validate_output` get a single input.
     per_file: ClassVar[bool] = False
+    # When not every accepted type will do alone: the files must include one of each of these lists,
+    # e.g. [[PDF], [PNG, JPG]]. The page offers the operation only then.
+    needs: ClassVar[list[list[str]]] = []
 
     def validate_output(
         self, inputs: list[Path], outputs: list[Path], params: BaseModel
@@ -104,6 +108,7 @@ class Registry:
                 "max_inputs": input_bounds(op)[1],
                 "per_file": op.per_file,
                 "input_types": op.input_types,
+                "needs": op.needs,
                 "output_types": op.output_types,
                 "inputs": extensions_of(op.input_types),
                 "outputs": extensions_of(op.output_types),

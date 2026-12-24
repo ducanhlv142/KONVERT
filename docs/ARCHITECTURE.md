@@ -47,6 +47,17 @@ The registry finds it on startup, `GET /api/operations` publishes its JSON Schem
 
 The page shows titles, options and messages in English until they are translated: `title_vi` in the operation, options in `apps/web/lib/terms.vi.json`, choices in `choices.json` and messages in `messages.vi.json`. `tests/test_translations.py` reads the sources and names whatever is missing.
 
+Four hints tell the page what fits the chosen files. They are plain data, checked by `test_hints_for_the_page_name_real_options`; the operation still has to refuse what it cannot do.
+
+| Where | Hint | Meaning |
+| --- | --- | --- |
+| `Field(json_schema_extra=…)` | `{"show_if": {"mode": ["ranges"]}}` | show the option only while another one has one of these values |
+| | `{"only_for": ["svg"]}` | …only when a chosen file has one of these extensions |
+| | `{"not_from": {"xlsx": ["docx"]}}` | choices to leave out for files with this extension |
+| the operation | `needs = [[PDF], ["image/png"]]` | offer it only when the files include one of each list |
+
+An option that is not shown is not sent, so the operation uses its default.
+
 ## Web page
 
 A new operation needs no code in `apps/web`; only the page organiser, a note about locked PDFs and the nicer icons know operations by name. `/api/operations` tells it the title, group, accepted and produced file types and the options as JSON Schema; `components/schema-form.tsx` draws the options, `lib/tools.ts` does the search, the order of the groups and the formats on the board. A group it does not know still appears, after the others. Colours are the variables at the top of `app/globals.css`; a small script in `app/layout.tsx` sets the theme before the first paint.

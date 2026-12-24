@@ -151,8 +151,8 @@ function Report({ job }: { job: Job }) {
         <div>
           <p className="font-semibold">{t("checkResult")}</p>
           <ul className="mt-1 grid gap-1">
-            {report.warnings.map((w) => (
-              <li key={w}>{say(lang, w)}</li>
+            {report.warnings.map((w, i) => (
+              <li key={i}>{say(lang, w)}</li>
             ))}
           </ul>
         </div>

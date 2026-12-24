@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, CAD, media, ebooks, Markdown and LaTeX, data, subtitles, fonts, archives — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: v0.14.0.** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: v0.14.1.** See `docs/LIMITATIONS.md`.
 
 ## Run
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import time
 
+from core.storage import get_storage
 from tests.conftest import upload
 
 
@@ -42,6 +43,20 @@ def test_chunked_upload_roundtrip_and_resume(client, small_chunks) -> None:  # t
     info = client.post(f"/api/uploads/{uid}/complete").json()
     assert info["name"] == "x.bin" and info["size"] == len(data)
     assert "owner" not in info and "stored_name" not in info
+
+
+def test_an_upload_can_be_stopped(client, small_chunks) -> None:  # type: ignore[no-untyped-def]
+    up = client.post("/api/uploads", json={"filename": "big.bin", "size": 2500}).json()
+    url = f"/api/uploads/{up['upload_id']}"
+    assert client.put(f"{url}/chunks/0", content=b"0" * 1024).status_code == 204
+    folder = get_storage().upload_dir(up["upload_id"])
+    assert folder.is_dir()
+    mine = dict(client.cookies)
+    client.cookies.clear()
+    assert client.delete(url).status_code == 404 and folder.is_dir()  # not somebody else's
+    client.cookies = mine
+    assert client.delete(url).status_code == 204
+    assert not folder.exists() and client.delete(url).status_code == 404
 
 
 def test_upload_validation(client, small_chunks) -> None:  # type: ignore[no-untyped-def]
