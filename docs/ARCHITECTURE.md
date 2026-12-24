@@ -65,6 +65,14 @@ An operation with `per_file = True` takes one input and is repeated by the pipel
 
 `core/adapters/calibre.py` runs `ebook-convert` / `ebook-meta` in a per-job settings folder; `core/adapters/pandoc.py` runs `pandoc --sandbox`, and Markdown/HTML go through a cleaned JSON syntax tree first. `core/adapters/proc.py` is the shared "run with a time limit and kill the whole process tree" helper. `plugins/ebook/common.py` reads the words of every format so each operation can compare input and output.
 
+## Documents as text, data, archives (0.13)
+
+`plugins/markup/` reads every format into Pandoc's JSON syntax tree, handles pictures there (`pictures.py`: embedded, or written next to the result) and writes the tree in the target format. PDFs go through a Word file and LibreOffice; the table of contents is our own, repeated until its page numbers are right. The result is read again and compared with the tree: words, headings, tables, formulas, pictures.
+
+`plugins/data/` has one reader and one writer per format around plain Python values. `core/textfiles.py` finds the encoding of old text files.
+
+`core/adapters/bsdtar.py` never unpacks to disk: it rewrites any archive as a TAR stream that Python reads entry by entry, so names, sizes and counts are checked before anything is written.
+
 ## CAD
 
 `plugins/cad/render.py` draws the DXF model space with ezdxf, then places that vector page on paper of the exact size (ezdxf truncates page sizes to whole points). PNG and SVG are made from the same PDF, so one set of measurements covers all three.

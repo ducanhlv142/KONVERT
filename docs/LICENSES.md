@@ -23,6 +23,8 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 | LibreDWG 0.15 | DWG → DXF | GPL-3.0-or-later | Separate process (`dwg2dxf`), built from the pinned source release into the worker image. Distributing the image means offering its source. |
 | FFmpeg (Debian package, with x264, x265, libvpx, LAME, Opus) | Media (Phase 4) | GPL-2.0-or-later as built by Debian | Separate process, worker image only. Redistributing the image carries GPL obligations. |
 | Calibre (Debian `calibre`) | Ebooks | GPL-3.0 | Separate process, worker image only. Redistributing the image carries GPL obligations. |
-| Pandoc (official package, 3.15) | Ebooks | GPL-2.0-or-later | Separate process, worker image only. |
+| libarchive (`bsdtar`) | Reading 7z, RAR, CAB, ISO | BSD-2-Clause | Separate process, worker image only (Debian `libarchive-tools`). Its RAR reader is its own code, not UnRAR. |
+| PyYAML, lxml, Brotli | Data files, XML, WOFF2 | MIT / BSD-3-Clause / MIT | Python packages. fontTools (MIT, see ezdxf) converts the fonts. |
+| Pandoc (official package, 3.15) | Ebooks, documents as text | GPL-2.0-or-later | Separate process, worker image only. |
 
 Fine for personal use and self-hosting. Re-check before shipping a product.

@@ -14,7 +14,9 @@ from plugins.pdf.common import PDF, ensure_limit, page_count, stem
 
 
 class ToImagesParams(BaseModel):
-    format: Literal["png", "jpg"] = Field("png", title="Format")
+    format: Literal["png", "jpg", "webp", "tiff", "svg"] = Field(
+        "png", title="Format", description="svg = stays sharp at any size (one file per page)."
+    )
     dpi: int = Field(150, ge=36, le=600, title="Resolution (DPI)")
     pages: str = Field("all", title="Pages (e.g. 1-3,5 or all)")
 
@@ -26,7 +28,9 @@ class ToImages(BaseOperation):
     title_vi: ClassVar[str] = "PDF sang ảnh"
     group: ClassVar[str] = "pdf"
     input_types: ClassVar[list[str]] = [PDF]
-    output_types: ClassVar[list[str]] = ["image/png", "image/jpeg"]
+    output_types: ClassVar[list[str]] = [
+        "image/png", "image/jpeg", "image/webp", "image/tiff", "image/svg+xml",
+    ]  # fmt: skip
     params_schema: ClassVar[type[BaseModel]] = ToImagesParams
     per_file: ClassVar[bool] = True
 

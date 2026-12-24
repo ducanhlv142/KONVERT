@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import re
 import unicodedata
+import zipfile
 from pathlib import Path
 
 
@@ -27,10 +29,39 @@ def source_text(path: Path, ext: str) -> str | None:
     return None
 
 
+def _as_document(path: Path) -> io.BytesIO:
+    """Files with macros and templates (docm, dotx, pptm, potx…) differ from documents only in the
+    declared type of their main part, but the libraries refuse them for it."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(out, "w") as dst:
+        for info in src.infolist():
+            data = src.read(info)
+            if info.filename == "[Content_Types].xml":
+                data = re.sub(
+                    rb"application/vnd\.ms-(word|powerpoint)\.(document|template|presentation|slideshow)"
+                    rb"\.macroEnabled(\.main|Template\.main)\+xml",
+                    lambda m: _MAIN[m[1]],
+                    data,
+                )
+                data = re.sub(rb"(wordprocessingml)\.template\.main", rb"\1.document.main", data)
+                data = re.sub(
+                    rb"(presentationml)\.(template|slideshow)\.main", rb"\1.presentation.main", data
+                )
+            dst.writestr(info, data)
+    return out
+
+
+_OPEN = b"application/vnd.openxmlformats-officedocument."
+_MAIN = {
+    b"word": _OPEN + b"wordprocessingml.document.main+xml",
+    b"powerpoint": _OPEN + b"presentationml.presentation.main+xml",
+}
+
+
 def _docx(path: Path) -> str:
     import docx
 
-    doc = docx.Document(str(path))
+    doc = docx.Document(_as_document(path))
     parts = [p.text for p in doc.paragraphs]
     for table in doc.tables:
         parts += [cell.text for row in table.rows for cell in row.cells]
@@ -57,7 +88,7 @@ def _pptx(path: Path) -> str:
     from pptx import Presentation
 
     parts: list[str] = []
-    for slide in Presentation(str(path)).slides:
+    for slide in Presentation(_as_document(path)).slides:
         for shape in slide.shapes:
             if shape.has_text_frame:
                 parts.append(shape.text_frame.text)

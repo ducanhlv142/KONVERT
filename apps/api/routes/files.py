@@ -67,7 +67,10 @@ def page_thumbnail(
     )
 
 
-PREVIEW_IMAGE_EXTS = {"jpg", "png", "webp", "avif", "heic", "tiff", "bmp", "gif"}
+PREVIEW_IMAGE_EXTS = {
+    "jpg", "png", "webp", "avif", "heic", "tiff", "bmp", "gif", "ico", "icns", "jp2", "tga",
+    "ppm", "pgm", "pbm", "pnm", "pcx", "qoi", "psd", "dds",
+}  # fmt: skip
 
 
 @router.get("/{file_id}/preview")

@@ -114,7 +114,11 @@ def _run(exe: str, profile: Path, target: str, staging: Path, src: Path, work_di
         "--nologo", f"-env:UserInstallation={profile.as_uri()}",
         "--convert-to", FILTERS[target] or target, "--outdir", str(staging), str(src),
     ]  # fmt: skip
-    env = {**os.environ, "HOME": str(work_dir), "SAL_USE_VCLPLUGIN": "svp"}
+    env = {
+        **os.environ, "HOME": str(work_dir), "SAL_USE_VCLPLUGIN": "svp",
+        # Otherwise an unreachable network printer makes every conversion wait for minutes.
+        "SAL_DISABLE_PRINTERLIST": "1", "SAL_DISABLE_DEFAULTPRINTER": "1",
+    }  # fmt: skip
     proc = subprocess.Popen(  # noqa: S603
         cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True
     )

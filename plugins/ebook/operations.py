@@ -13,16 +13,21 @@ from core.errors import ValidationFailed
 from core.registry import BaseOperation, FidelityReport, JobContext, register_operation
 from plugins.ebook import common
 
-EBOOK_INPUTS = [common.EPUB, common.MOBI, common.AZW, common.FB2, common.DOCX, common.TXT]
+EBOOK_INPUTS = [common.EPUB, common.MOBI, common.AZW, common.FB2, common.DOCX, common.TXT,
+                common.LIT, common.LRF, common.PDB]  # fmt: skip
 EBOOK_OUTPUTS = [common.EPUB, common.MOBI, common.AZW, common.FB2, common.DOCX, common.TXT,
-                 common.PDF]  # fmt: skip
-EBOOK_KINDS = {"epub", "mobi", "azw3", "azw", "fb2", "docx", "txt"}
+                 common.PDF, common.LIT, common.LRF, common.PDB, common.RTF,
+                 common.HTMLZ]  # fmt: skip
+EBOOK_KINDS = {"epub", "mobi", "azw3", "azw", "fb2", "docx", "txt", "lit", "lrf", "pdb"}
 
 
 class ConvertParams(BaseModel):
-    target: Literal["epub", "mobi", "azw3", "fb2", "docx", "txt", "pdf"] = Field(
-        "epub", title="Convert to"
-    )
+    target: Literal[
+        "epub", "mobi", "azw3", "fb2", "docx", "txt", "pdf", "rtf", "htmlz", "lit", "lrf", "pdb"
+    ] = Field(
+        "epub", title="Convert to",
+        description="htmlz = web page with pictures in a ZIP; lit, lrf, pdb = old readers.",
+    )  # fmt: skip
     paper: Literal["a4", "a5", "letter"] = Field(
         "a5", title="PDF page size", description="Only used when converting to PDF."
     )
@@ -51,7 +56,7 @@ class EbookConvert(BaseOperation):
             src = ctx.work_dir / "clean.txt"
             src.write_text(text, encoding="utf-8")
             args += ["--input-encoding", "utf-8"]
-        if ext == "txt":
+        if ext in ("txt", "pdb"):  # a Palm file keeps 31 plain ASCII characters of its title
             args += ["--title", common.stem(inputs[0])]  # the working copy is called "input"
         elif ext == "docx":
             args += ["--title", common.docx_title(src) or common.stem(inputs[0])]
@@ -61,6 +66,9 @@ class EbookConvert(BaseOperation):
             args += ["--paper-size", p.paper]
         elif p.target == "txt":
             args += ["--txt-output-formatting", "plain"]
+        elif p.target == "pdb":
+            args += ["--pdb-output-encoding", "utf-8"]  # the default has no Vietnamese
+        args += common.reading_args(src, ext)
         ctx.progress(0.1, "Converting")
         built = calibre.convert(src, ext, p.target, ctx.work_dir / "calibre", args)
         out = ctx.output_dir / f"{common.stem(inputs[0])}.{p.target}"
@@ -79,7 +87,7 @@ class EbookConvert(BaseOperation):
             common.plain_text(outputs[0], p.target, work / "out"),
             report,
         )
-        if p.target in ("epub", "mobi", "azw3", "fb2"):
+        if p.target in ("epub", "mobi", "azw3", "fb2", "lit", "lrf") and src_ext != "pdb":
             _compare_titles(inputs[0], outputs[0], work, report)
         if p.target == "pdf":
             with mupdf.open_doc(outputs[0]) as doc:

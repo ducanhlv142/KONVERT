@@ -2,6 +2,24 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
+## More formats (0.13)
+
+- **Documents as text** keep words and structure, not the look: fonts, colours, columns and page layout of a Word, ODT or RTF source are lost on the way to Markdown, LaTeX and so on. To keep the look use Office to PDF.
+- **LaTeX** sources: Pandoc understands common commands and simple `\newcommand`s; packages that draw (TikZ), bibliographies and `\input` files are not processed. The LaTeX we write was read back, but never compiled with a TeX system.
+- **Typst** sources: Pandoc runs only a part of the language. Links, formulas and inline code that it misses are counted and reported; other content produced by functions can be missing without a notice.
+- **Pictures that a document only points to** (web addresses, files next to it) are not included; the report counts them. Notebooks lose footnotes; interactive notebook output is dropped.
+- **PowerPoint from a document** is Pandoc's plain layout: a long section can run over the bottom of a slide.
+- **Word files with a table of contents** ask to update it when opened; the list is empty until then. (PDFs have it filled in.)
+- **Data:** numbers in CSV files are guessed. `1.500` is ambiguous (one and a half, or fifteen hundred) and stays text, like codes with leading zeros and numbers over 15 digits. Excel dates become ISO text; number formats, colours, charts and formulas are not carried over (the saved results are). Nested JSON, YAML or XML becomes columns with dots, or JSON inside a cell when it does not fit a table. XML text between elements is joined.
+- **PDF tables to Excel** finds tables with drawn borders; the option for tables without borders guesses columns from gaps and often needs corrections. Merged cells are not rebuilt. Scans need OCR first.
+- **PDF to PowerPoint** makes one picture per page. Nothing in it can be edited.
+- **PSD** files are read as the merged picture Photoshop stores; layers are ignored, and a file saved without "maximise compatibility" may be blank. **RAW photos** and **EPS** are not supported. **ICNS and ICO** hold a square picture: others get transparent borders.
+- **Video:** AVI, WMV, FLV and MPG always lose some quality because the picture is re-encoded with older codecs. Not tried: camcorder files (MTS), APE and AMR sound, picture subtitles (they need OCR).
+- **Subtitles:** colours, positions and effects are kept only from ASS to ASS; otherwise the report counts what was dropped.
+- **Fonts:** hinting instructions stay, but bitmap and Type 1 fonts are not supported, and OTF is not turned into TTF (that would change the curves). The report says when the font itself forbids embedding; whether you may convert a font is a matter of its licence.
+- **Archives:** RAR and CAB were tried only on the few small samples of the libarchive project (RAR 4 and 5, Unicode names, a protected file), CBR not at all; password-protected archives are refused; links and special files inside are skipped and counted. Results are ZIP or TAR only. RAR files with rare compression methods may not open.
+- **LIT, LRF and Palm books** were tested only on files Calibre wrote itself. Palm books cannot store their full Vietnamese title (31 plain letters).
+
 ## Hardening (Phase 7)
 
 - **Jobs and previews are locked in with Landlock, which is not a virtual machine.** A hijacked converter cannot read other users' files, the database or Redis, but it still talks to the same Linux kernel, so a kernel bug could be an exit. UDP is not blocked by Landlock (the worker's network has no internet). `/dev/shm` is shared between jobs, and a job may create sockets in `/tmp` (LibreOffice needs one there; the worker removes old ones) but not read, write or delete files there.
@@ -9,7 +27,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **gVisor was considered and not used:** as far as we know it keeps file locks inside its sandbox, and the API and the worker share one SQLite file, so the database could be damaged.
 - **Each job starts a new Python process,** which adds start-up time (several seconds on our Windows machine; not measured on a server).
 - **The zip check trusts the sizes in the archive's directory.** A file that lies about them is stopped by Python's `zipfile`, but LibreOffice and Calibre parse archives themselves and may expand more than declared. The job time limit, the container memory limit and the worker's `mem_limit` are the second line.
-- **Only zip-based files are checked.** Other containers (gzip, 7z, rar and nested archives) are not unpacked by KONVERT and are not checked; PDFs and images rely on page and pixel caps.
+- **Only zip-based files are checked at upload.** Other archives (gzip, 7z, rar) are checked entry by entry while they are converted; archives inside archives are not opened; PDFs and images rely on page and pixel caps.
 - **Passwords for protect/unlock** still pass briefly through Redis and SQLite (see Phase 1).
 - **Known advisory, no fix yet (2026-12-22):** the CI audit reports Pillow 13.0.0 for CVE-2026-137940 (integer overflow in `ImageMath`, CVSS about 5). 13.0.0 was the newest release on PyPI at the time, so there was nothing to upgrade to. KONVERT never calls `ImageMath` (checked by search), so the code path is not reachable; upgrade Pillow when 13.1 or later is out. The JavaScript audit found two moderate PostCSS advisories (pulled in by `next`, which pins 8.4.31); fixed by a pnpm override to 8.5.23 or later (`pnpm-workspace.yaml`), after which `pnpm audit --prod` reports nothing. On Windows without developer mode `next build` still compiles but fails to copy the `standalone` output (EPERM on symlinks); Linux/CI is unaffected.
 - **Dependency audit is advisory.** The CI job reports known vulnerabilities but never blocks a merge; someone has to read it.
@@ -43,7 +61,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 
 ## Ebooks
 
-- **Tested on generated books and one real public book** (Truyện Kiều from Wikisource, 4.4 MB EPUB, Vietnamese): all six target formats kept 99.6 % or more of the words and the title and author. No Kindle-store book, comic or fixed-layout book was tried.
+- **Tested on generated books and one real public book** (Truyện Kiều from Wikisource, 4.4 MB EPUB, Vietnamese): all six target formats kept 99.6 % or more of the words and the title and author. No Kindle-store or fixed-layout book was tried; comics only as generated CBZ files.
 - **Layout is not preserved** between formats: Calibre re-flows the text, so fonts, page breaks and exact styling change. PDF output is re-flowed text on A4, A5 or Letter pages, not a copy of any original layout. Check it on a real device.
 - **DRM-protected books are refused.** Calibre cannot read them and we do not try to remove DRM.
 - **PDF is not an input.** Converting a PDF into a reflowable book works poorly; use PDF to Word or OCR first.
@@ -51,7 +69,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Windows:** Calibre fails on long folder paths (about 260 characters). The server's Linux image is not affected.
 - **From a document:** the cover is a second file (JPEG or PNG). Markdown uses GitHub-style syntax (tables yes, footnotes no). Pictures that an HTML or Markdown file only points to are not included; pictures inside Word files are. The title of a Word file is read from its properties; the document's language is set from the form, not detected.
 - **Links** are cleaned of `javascript:` targets, but the book is otherwise Pandoc's output and has not been checked with an EPUB validator such as EPUBCheck.
-- **Docker:** the image installs Debian's `calibre` and the official Pandoc 3.15 package (Debian's Pandoc fails under `--sandbox` because its data files are outside the program; checksum pinned for amd64 and arm64) and runs `--version` at build time. PDF output needs Calibre's browser engine, which is **only verified in CI on Ubuntu**, not in our image.
+- **Docker:** the image installs Debian's `calibre` and the official Pandoc 3.15 package (Debian's Pandoc fails under `--sandbox` because its data files are outside the program; checksum pinned for amd64 and arm64) and runs `--version` at build time. PDF output needs Calibre's browser engine; CI checks it in the worker image.
 
 ## CAD (DXF and DWG)
 
@@ -94,7 +112,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 ## Development on Windows
 
 - Docker was not available locally; images are built only in CI.
-- LibreOffice was not installed: **the Office tests were skipped** for this release (Office code is unchanged apart from the timeout kill on Windows, which has no test).
+- LibreOffice asks Windows for printers when it starts and waits for minutes if a network printer cannot be reached. KONVERT switches that off (`SAL_DISABLE_PRINTERLIST`, `SAL_DISABLE_DEFAULTPRINTER`).
 - The API tests sometimes hang (about 1 run in 15) while closing the asyncio event loop at teardown on Windows with Python 3.14. The previous release hangs the same way. Not investigated further; CI runs on Linux.
 - `next build` fails at the `standalone` output step without Developer Mode (symlinks are not permitted). Type check, lint and unit tests pass.
 
@@ -106,7 +124,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Macros** are disabled in the LibreOffice profile (`MacroSecurityLevel` very high, links never updated) and each job runs in a fresh profile in its own process group with a timeout. This is configuration, not a sandbox, and we have no end-to-end test with a malicious macro document (an earlier attempt could not make the control macro fire, so it proved nothing and was removed).
 - **Spreadsheets:** CSV export writes the first sheet only. Wide sheets are paginated by LibreOffice's print layout when exported to PDF (columns can spill to extra pages).
 - **LibreOffice start-up** costs about one to three seconds per file because each job needs its own profile (isolation over speed). Large batches of Office files are therefore slow.
-- **Images:** HEIC/AVIF are read and written through Pillow plugins (libheif / libavif codecs). Encoder availability depends on the wheel build; if a codec is missing the job fails with a clear message. Animated GIF/WebP and multi-page TIFF are split into frames by *Convert*; the edit operations (rotate, crop, ...) refuse multi-frame files rather than silently keeping only the first frame.
+- **Images:** HEIC/AVIF are read and written through Pillow plugins (libheif / libavif codecs). Encoder availability depends on the wheel build; if a codec is missing the job fails with a clear message. *Convert* keeps animations between GIF and WebP (or writes one picture per frame) and splits multi-page TIFFs; the edit operations (rotate, crop, ...) refuse multi-frame files rather than silently keeping only the first frame.
 - **Metadata:** *Remove EXIF/GPS* edits JPEGs at byte level (pixels untouched; a minimal orientation tag is kept so the picture is not shown sideways). For PNG/WebP/TIFF the image is re-saved. Other containers (XMP in PDF, MakerNotes in RAW) are not handled; RAW photos are unsupported.
 - **Straighten document photo** finds the page as the largest four-sided region and flattens it using a pinhole-camera estimate of the aspect ratio (principal point assumed at the image centre). It needs a page that contrasts with the background and whose four corners are visible; otherwise it only corrects rotation. Extreme angles or curved (book) pages are not flattened.
 - **Image previews** (thumbnails in the file list) are rendered inside the API process like PDF thumbnails (size-capped, cached). They share the Phase 7 hardening item.

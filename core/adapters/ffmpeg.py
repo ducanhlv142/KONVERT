@@ -22,7 +22,9 @@ from typing import Any
 from core.config import get_settings
 from core.errors import OperationFailed
 
-_DEMUXERS = "mov,matroska,webm,avi,mp3,wav,flac,ogg,aac,gif"
+_DEMUXERS = (
+    "mov,matroska,webm,avi,mp3,wav,flac,ogg,aac,gif,asf,flv,mpeg,mpegts,aiff,ac3,amr,caf,au,ape,wv"
+)
 # Input options: must come before every `-i`.
 _SAFE_INPUT = ["-protocol_whitelist", "file", "-format_whitelist", _DEMUXERS]
 
@@ -142,8 +144,11 @@ def run(
     input_args: list[str] | None = None,
     duration: float = 0.0,
     progress: Progress = lambda _f: None,
+    many: bool = False,
 ) -> None:
-    """ffmpeg [input_args] -i src [output_args] out, reporting progress against `duration`."""
+    """ffmpeg [input_args] -i src [output_args] out, reporting progress against `duration`.
+
+    `many`: `out` is a pattern such as `%05d.png` in a folder that is empty before the call."""
     cmd = [
         _exe(get_settings().ffmpeg_cmd), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         "-progress", "pipe:1", "-nostats", *_SAFE_INPUT, *(input_args or []), "-i", str(src),
@@ -174,5 +179,6 @@ def run(
                 proc.wait()
     if timed_out.is_set():
         raise OperationFailed("Processing took too long and was stopped.")
-    if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
+    made = any(out.parent.iterdir()) if many else out.is_file() and out.stat().st_size > 0
+    if proc.returncode != 0 or not made:
         raise OperationFailed("FFmpeg could not process this file with these settings.")

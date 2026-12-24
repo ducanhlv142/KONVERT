@@ -3,10 +3,12 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
 
+from core.detect import detect
 from core.errors import OperationFailed, ValidationFailed
 from tests.officekit import VI_PARAS, make_docx, make_pptx, make_xlsx
 from tests.pdfkit import make_pdf, nfc, page_texts
@@ -54,6 +56,41 @@ def test_pptx_to_pdf_one_page_per_slide(tmp_path: Path) -> None:
         and "Nguồn nhân lực" in texts[1]
     )
     assert report.ok
+
+
+_WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml."
+_SHOW = "application/vnd.openxmlformats-officedocument.presentationml."
+
+
+@pytest.mark.parametrize(
+    ("ext", "old", "new"),
+    [
+        ("docm", _WORD + "document", "application/vnd.ms-word.document.macroEnabled"),
+        ("dotx", _WORD + "document", _WORD + "template"),
+        ("dotm", _WORD + "document", "application/vnd.ms-word.template.macroEnabledTemplate"),
+        ("xlsm", "openxmlformats-officedocument.spreadsheetml.sheet.main",
+         "ms-excel.sheet.macroEnabled.main"),
+        ("pptm", _SHOW + "presentation", "application/vnd.ms-powerpoint.presentation.macroEnabled"),
+        ("ppsx", _SHOW + "presentation", _SHOW + "slideshow"),
+        ("potx", _SHOW + "presentation", _SHOW + "template"),
+    ],
+)  # fmt: skip
+def test_files_with_macros_and_templates(tmp_path: Path, ext: str, old: str, new: str) -> None:
+    make = {"d": make_docx, "x": make_xlsx, "p": make_pptx}[ext[0]]
+    plain = make(tmp_path / f"a.{ {'d': 'docx', 'x': 'xlsx', 'p': 'pptx'}[ext[0]] }")
+    src = tmp_path / f"mẫu.{ext}"
+    with zipfile.ZipFile(plain) as zin, zipfile.ZipFile(src, "w") as zout:
+        for info in zin.infolist():
+            data = zin.read(info)
+            if info.filename == "[Content_Types].xml":
+                assert old.encode() in data
+                data = data.replace(old.encode(), new.encode())
+            zout.writestr(info, data)
+    found = detect(src, src.name)
+    assert found.extension == plain.suffix[1:] and not found.extension_mismatch
+    (out,), report = run("office.to_pdf", [src], {}, tmp_path / "o")
+    assert report.ok and report.details["missing_words_ratio"] == 0, report
+    assert out.name == "mẫu.pdf"
 
 
 def test_office_to_office_roundtrips(tmp_path: Path) -> None:

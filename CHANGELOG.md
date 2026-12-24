@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.13.0 — Many more formats
+
+New groups:
+
+- **Documents as text** (`markup.convert`): Markdown, HTML, LaTeX, Typst, reStructuredText, Org, AsciiDoc, MediaWiki, Textile, OPML, Jupyter notebooks, Word, ODT, RTF and EPUB → Word, PDF, HTML, Markdown, ODT, RTF, TXT, LaTeX, Typst, reStructuredText, Org, AsciiDoc, MediaWiki, notebook, PowerPoint. Formulas become real Word formulas, pictures are carried along, HTML results are one file without scripts. PDFs are A4 with an optional table of contents that has real page numbers and links.
+- **Data** (`data.convert`): Excel, CSV, TSV, JSON, JSON Lines, YAML, TOML, XML → Excel, CSV, TSV, JSON, JSON Lines, YAML, XML, Markdown table, HTML table. Codes such as `007` and long numbers stay text; cells never become formulas.
+- **Subtitles** (`subtitle.convert`): SRT, VTT, ASS ↔ each other and TXT, with a time shift and frame-rate change. Old Vietnamese files (Windows-1258) are read correctly.
+- **Fonts** (`font.convert`): TTF, OTF, WOFF, WOFF2, TTC → web fonts or desktop fonts, optionally reduced to Latin and Vietnamese letters. Every letter is compared with the original.
+- **Archives** (`archive.convert`, `archive.pack`): ZIP, 7z, RAR, TAR (gz, bz2, xz), CAB, ISO → ZIP or TAR; pack any files into one archive.
+
+More in the existing groups:
+
+- PDF: tables to Excel, pages to PowerPoint (as pictures), pages to WebP, TIFF and SVG.
+- Images: read PSD, TGA, PCX, PPM, ICO, ICNS, JPEG 2000 and others; write ICO, ICNS, JPEG 2000, TGA, PPM, QOI; animations can stay animated (GIF ↔ WebP).
+- Video and audio: AVI, WMV, FLV, MPG, TS, 3GP; AAC, ALAC, AIFF, WMA, AC3; pictures from a video; subtitles from a video; animated WebP.
+- Ebooks: LIT, LRF and Palm books in both directions, RTF and zipped HTML as results; comics (CBZ, CBR) to PDF.
+- Office: files with macros and templates (docm, dotx, xlsm, pptm, potx…) are accepted. Macros are never run.
+
+Fixed:
+
+- Office to PDF no longer waits for minutes when the computer has a network printer that cannot be reached.
+- A Palm book was mistaken for a Kindle book.
+
+New setting `KONVERT_BSDTAR_CMD`; the worker image and CI install `libarchive-tools`. New Python packages: PyYAML, lxml (both were already installed through others) and Brotli.
+
 ## 0.12.0 — Sign in with Google
 
 - **Sign in with Google** (optional to set up, see README): files and jobs belong to the account, on every browser it is used in. `KONVERT_LOGIN_REQUIRED` and `KONVERT_ALLOWED_EMAILS` (addresses and `@domains`) decide who may use the server; the list also applies to people already signed in.

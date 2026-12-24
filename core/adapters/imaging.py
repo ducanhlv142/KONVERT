@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pillow_heif
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 from core.config import get_settings
 from core.errors import OperationFailed
@@ -23,6 +23,7 @@ pillow_heif.register_heif_opener()  # HEIC/HEIF read + write through Pillow
 WRITE_FORMATS = {
     "png": "PNG", "jpg": "JPEG", "jpeg": "JPEG", "webp": "WEBP", "avif": "AVIF",
     "tiff": "TIFF", "bmp": "BMP", "gif": "GIF", "heic": "HEIF",
+    "ico": "ICO", "icns": "ICNS", "jp2": "JPEG2000", "tga": "TGA", "ppm": "PPM", "qoi": "QOI",
 }  # fmt: skip
 FORMAT_EXT = {
     "JPEG": "jpg",
@@ -34,7 +35,22 @@ FORMAT_EXT = {
     "GIF": "gif",
     "HEIF": "heic",
     "MPO": "jpg",
+    "JPEG2000": "jp2",
 }
+# The only readers used. Pillow has more, among them EPS, which would start Ghostscript.
+READ_FORMATS = [
+    *(f for f in FORMAT_EXT if f != "MPO"),
+    "ICO",
+    "ICNS",
+    "TGA",
+    "PSD",
+    "PPM",
+    "PCX",
+    "QOI",
+    "DDS",
+]
+_ONE_PICTURE = {"PSD", "ICO", "ICNS"}  # "frames" are layers or sizes of the same picture
+_ICON_SIZES = [16, 24, 32, 48, 64, 128, 256]
 ORIENTATION = 274
 
 
@@ -51,11 +67,11 @@ def open_image(path: Path) -> Loaded:
     """Open an image safely: size-capped, orientation applied, friendly errors."""
     limit = get_settings().max_image_pixels
     try:
-        with Image.open(path) as im:
+        with Image.open(path, formats=READ_FORMATS) as im:
             if im.width * im.height > limit:
                 raise OperationFailed("This image is too large to process.")
             fmt = im.format or ""
-            frames = getattr(im, "n_frames", 1)
+            frames = 1 if fmt in _ONE_PICTURE else getattr(im, "n_frames", 1)
             exif = im.getexif()
             icc = im.info.get("icc_profile")
             im.load()
@@ -76,7 +92,7 @@ def iter_frames(path: Path) -> list[Image.Image]:
     limit = get_settings().max_image_pixels
     out: list[Image.Image] = []
     try:
-        with Image.open(path) as im:
+        with Image.open(path, formats=READ_FORMATS) as im:
             total = getattr(im, "n_frames", 1)
             if im.width * im.height * total > limit * 4:
                 raise OperationFailed("This image is too large to process.")
@@ -100,6 +116,32 @@ def flatten(im: Image.Image, background: str = "#ffffff") -> Image.Image:
     return im.convert("RGB")
 
 
+def to_srgb(im: Image.Image, icc: bytes | None) -> Image.Image:
+    """`im` in sRGB, for files that cannot carry the colour profile the numbers depend on."""
+    if not icc or im.mode not in ("RGB", "RGBA", "CMYK"):
+        return im
+    try:
+        source = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+        target = ImageCms.createProfile("sRGB")
+        colours = im.convert("RGB") if im.mode == "RGBA" else im
+        out = ImageCms.profileToProfile(colours, source, target, outputMode="RGB")
+    except (ImageCms.PyCMSError, OSError, ValueError):
+        return im
+    if out is None:
+        return im
+    if im.mode == "RGBA":
+        out.putalpha(im.getchannel("A"))
+    return out
+
+
+def square(im: Image.Image) -> Image.Image:
+    """`im` centred on a transparent square: icons are square, and stretching would distort it."""
+    side = max(im.size)
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    out.paste(im.convert("RGBA"), ((side - im.width) // 2, (side - im.height) // 2))
+    return out
+
+
 def save(
     im: Image.Image, out: Path, ext: str, *, quality: int = 90, exif: Image.Exif | None = None,
     icc: bytes | None = None, background: str = "#ffffff", optimize: bool = True,
@@ -109,6 +151,9 @@ def save(
     if fmt is None:
         raise OperationFailed(f"Cannot write .{ext} images.")
     kwargs: dict[str, Any] = {}
+    no_profile = fmt in ("BMP", "GIF", "ICO", "ICNS", "JPEG2000", "TGA", "PPM", "QOI")
+    if no_profile or (im.mode == "CMYK" and fmt not in ("JPEG", "TIFF")):
+        im, icc = to_srgb(im, icc), None
     if icc:
         kwargs["icc_profile"] = icc
     if exif is not None and len(exif) and fmt in ("JPEG", "WEBP", "PNG", "TIFF", "AVIF", "HEIF"):
@@ -132,10 +177,45 @@ def save(
         )
     elif fmt == "TIFF":
         kwargs["compression"] = "tiff_lzw"
+    elif fmt == "ICO":
+        im = square(im)
+        sizes = [s for s in _ICON_SIZES if s <= im.width] or [im.width]
+        kwargs["sizes"] = [(s, s) for s in sizes]
+    elif fmt == "ICNS":
+        im = square(im)
+    elif fmt == "JPEG2000":  # lossless unless told otherwise
+        if im.mode not in ("L", "LA", "RGB", "RGBA", "I;16"):
+            im = im.convert("RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB")
+    elif fmt == "TGA":
+        if im.mode not in ("L", "RGB", "RGBA"):
+            im = im.convert("RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB")
+        kwargs["compression"] = "tga_rle"
+    elif fmt == "PPM":
+        im = flatten(im, background)
+    elif fmt == "QOI" and im.mode not in ("RGB", "RGBA"):
+        im = im.convert("RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB")
     try:
         im.save(out, fmt, **kwargs)
     except (OSError, ValueError, KeyError) as exc:
         raise OperationFailed(f"Could not write the image as .{ext}.") from exc
+
+
+def save_animation(frames: list[Image.Image], out: Path, ext: str, quality: int) -> None:
+    """Moving picture as GIF, WebP, PNG (APNG) or AVIF, with the timing of the original frames."""
+    durations = [int(f.info.get("duration") or 100) for f in frames]
+    alpha = any("A" in f.getbands() or "transparency" in f.info for f in frames)
+    ready = [f.convert("RGBA" if alpha else "RGB") for f in frames]
+    kwargs: dict[str, Any] = {"duration": durations, "loop": int(frames[0].info.get("loop", 0))}
+    if ext == "gif":
+        kwargs["disposal"] = 2 if alpha else 0
+    elif ext == "png":
+        kwargs.update(disposal=0, blend=0)  # every frame is complete and replaces the last
+    else:
+        kwargs["quality"] = quality
+    try:
+        ready[0].save(out, WRITE_FORMATS[ext], save_all=True, append_images=ready[1:], **kwargs)
+    except (OSError, ValueError) as exc:
+        raise OperationFailed(f"Could not write the animation as .{ext}.") from exc
 
 
 def strip_jpeg_metadata(data: bytes, keep_orientation: int | None) -> bytes:
@@ -187,7 +267,9 @@ def image_to_png_bytes(im: Image.Image) -> bytes:
 def thumbnail_png(source: Path | bytes, width: int) -> bytes:
     """PNG no wider than `width` (orientation applied, first frame only)."""
     try:
-        with Image.open(io.BytesIO(source) if isinstance(source, bytes) else source) as im:
+        with Image.open(
+            io.BytesIO(source) if isinstance(source, bytes) else source, formats=READ_FORMATS
+        ) as im:
             if im.width * im.height > get_settings().max_image_pixels:
                 raise OperationFailed("This image is too large to preview.")
             im.draft("RGB", (width * 2, width * 2))  # fast path for big JPEGs

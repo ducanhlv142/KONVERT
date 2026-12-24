@@ -69,5 +69,25 @@ subprocess.run(  # noqa: S603
     check=True,
 )
 job("media.to_gif", clip, {})
+job("media.convert_video", clip, {"target": "avi"})
+
+note = f"# {text}\n\n| a | b |\n|---|---|\n| Phở | 12 |\n\nCông thức $E = mc^2$.\n"
+(root / "a.md").write_text(note, "utf-8")
+made = job("markup.convert", root / "a.md", {"target": "pdf", "toc": True})
+page = pymupdf.open(made)[0].get_text()
+assert "Mục lục" in page and "Phở" in page
+job("markup.convert", root / "a.md", {"target": "pptx"})
+job("pdf.to_images", made, {"format": "svg"})
+job("pdf.to_pptx", made, {})
+job("ebook.convert", epub, {"target": "pdb"})
+(root / "a.csv").write_text("tên,số\nPhở,12\n", "utf-8")
+job("data.convert", root / "a.csv", {"target": "xlsx"})
+font_file = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+job("font.convert", font_file, {"target": "woff2"})
+subprocess.run(  # noqa: S603
+    ["bsdtar", "-a", "-cf", str(root / "a.7z"), "-C", str(root), "a.md", "a.csv"],  # noqa: S607
+    check=True,
+)
+job("archive.convert", root / "a.7z", {"target": "zip"})
 shutil.rmtree(root)
 sys.exit(0)

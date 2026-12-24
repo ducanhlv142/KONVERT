@@ -25,6 +25,18 @@ _ODF = {
     "odp": "application/vnd.oasis.opendocument.presentation",
 }
 
+# File names that say the same thing as the format found: other spellings, and Office templates or
+# macro files, which are the same document format inside.
+_ALIASES = {
+    "jpg": ("jpeg", "jpe", "jfif"), "tiff": ("tif",), "heic": ("heif",),
+    "docx": ("docm", "dotx", "dotm"), "xlsx": ("xlsm", "xltx", "xltm"),
+    "pptx": ("pptm", "ppsx", "ppsm", "potx", "potm"),
+    "odt": ("ott",), "ods": ("ots",), "odp": ("otp",),
+    "jp2": ("j2k", "jpx", "jpf"), "gz": ("tgz",), "bz2": ("tbz2", "tbz"), "xz": ("txz",),
+    "mpg": ("mpeg", "vob"), "ts": ("mts", "m2ts"), "3gp": ("3g2",), "aiff": ("aif", "aifc"),
+    "wmv": ("asf",),
+}  # fmt: skip
+
 _MAGIC: list[tuple[bytes, int, str, str]] = [
     (b"%PDF-", 0, "pdf", "application/pdf"),
     (b"{\\rtf", 0, "rtf", "application/rtf"),
@@ -44,6 +56,33 @@ _MAGIC: list[tuple[bytes, int, str, str]] = [
     (b"OggS", 0, "ogg", "audio/ogg"),
     (b"fLaC", 0, "flac", "audio/flac"),
     (b"AC10", 0, "dwg", "image/vnd.dwg"),
+    (b"\x00\x00\x01\x00", 0, "ico", "image/vnd.microsoft.icon"),
+    (b"icns", 0, "icns", "image/icns"),
+    (b"\x00\x00\x00\x0cjP  \r\n\x87\n", 0, "jp2", "image/jp2"),
+    (b"\xff\x4f\xff\x51", 0, "jp2", "image/jp2"),
+    (b"8BPS", 0, "psd", "image/vnd.adobe.photoshop"),
+    (b"qoif", 0, "qoi", "image/qoi"),
+    (b"DDS ", 0, "dds", "image/vnd.ms-dds"),
+    (b"\x30\x26\xb2\x75\x8e\x66\xcf\x11", 0, "wmv", "video/x-ms-wmv"),
+    (b"FLV\x01", 0, "flv", "video/x-flv"),
+    (b"\x00\x00\x01\xba", 0, "mpg", "video/mpeg"),
+    (b"#!AMR", 0, "amr", "audio/amr"),
+    (b"caff", 0, "caf", "audio/x-caf"),
+    (b".snd", 0, "au", "audio/basic"),
+    (b"MAC ", 0, "ape", "audio/x-ape"),
+    (b"wvpk", 0, "wv", "audio/x-wavpack"),
+    (b"wOFF", 0, "woff", "font/woff"),
+    (b"wOF2", 0, "woff2", "font/woff2"),
+    (b"OTTO", 0, "otf", "font/otf"),
+    (b"ttcf", 0, "ttc", "font/collection"),
+    (b"BZh", 0, "bz2", "application/x-bzip2"),
+    (b"\xfd7zXZ\x00", 0, "xz", "application/x-xz"),
+    (b"\x28\xb5\x2f\xfd", 0, "zst", "application/zstd"),
+    (b"Rar!\x1a\x07", 0, "rar", "application/vnd.rar"),
+    (b"MSCF", 0, "cab", "application/vnd.ms-cab-compressed"),
+    (b"ustar", 257, "tar", "application/x-tar"),
+    (b"ITOLITLS", 0, "lit", "application/x-ms-reader"),
+    (b"L\x00R\x00F\x00", 0, "lrf", "application/x-sony-bbeb"),
 ]
 
 _EXT_MIME = {
@@ -58,6 +97,20 @@ _EXT_MIME = {
     "mobi": "application/x-mobipocket-ebook", "azw3": "application/vnd.amazon.ebook",
     "azw": "application/vnd.amazon.ebook", "fb2": "application/x-fictionbook+xml",
     "ogg": "audio/ogg", "opus": "audio/ogg", "oga": "audio/ogg", "m4v": "video/mp4", "flac": "audio/flac",
+    "ogv": "video/ogg", "wma": "audio/x-ms-wma", "ac3": "audio/ac3",
+    "tga": "image/x-tga", "pcx": "image/x-pcx", "ppm": "image/x-portable-anymap",
+    "pgm": "image/x-portable-anymap", "pbm": "image/x-portable-anymap",
+    "pnm": "image/x-portable-anymap",
+    "tsv": "text/tab-separated-values", "jsonl": "application/x-ndjson",
+    "ndjson": "application/x-ndjson", "xml": "application/xml", "yaml": "application/yaml",
+    "yml": "application/yaml", "toml": "application/toml",
+    "markdown": "text/markdown", "htm": "text/html", "rst": "text/x-rst", "tex": "text/x-tex",
+    "org": "text/x-org", "ipynb": "application/x-ipynb+json", "typ": "text/x-typst",
+    "mediawiki": "text/x-mediawiki", "wiki": "text/x-mediawiki", "textile": "text/x-textile",
+    "opml": "text/x-opml", "adoc": "text/x-asciidoc",
+    "srt": "application/x-subrip", "vtt": "text/vtt", "ass": "text/x-ssa", "ssa": "text/x-ssa",
+    "pdb": "application/vnd.palm", "cbz": "application/vnd.comicbook+zip",
+    "cbr": "application/vnd.comicbook-rar",
 }  # fmt: skip
 
 
@@ -71,8 +124,8 @@ class Detected:
 
 # Extensions that legitimately share the magic bytes of a more general format.
 _SAME_CONTAINER = {
-    "mp4": ("m4a", "m4v", "mov"), "m4a": ("mp4",), "ogg": ("opus", "oga"),
-    "mobi": ("azw3", "azw"),
+    "mp4": ("m4a", "m4v", "mov"), "m4a": ("mp4",), "ogg": ("opus", "oga", "ogv"),
+    "mobi": ("azw3", "azw"), "wmv": ("wma",), "zip": ("cbz",), "rar": ("cbr",),
 }  # fmt: skip
 
 
@@ -89,7 +142,7 @@ def detect(path: Path, claimed_name: str | None = None) -> Detected:
         found = (claimed_ext, _EXT_MIME.get(claimed_ext, found[1]))
     if found is not None:
         ext, mime = found
-        same = claimed_ext == ext or (ext == "jpg" and claimed_ext == "jpeg")
+        same = claimed_ext == ext or claimed_ext in _ALIASES.get(ext, ())
         return Detected(ext, mime, "high", extension_mismatch=not same and claimed_ext in _known())
 
     if _looks_like_svg(head):
@@ -125,6 +178,8 @@ def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
             return "m4a", "audio/mp4"
         if brand == b"qt  ":
             return "mov", "video/quicktime"
+        if brand[:2] == b"3g":
+            return "3gp", "video/3gpp"
         return "mp4", "video/mp4"
     if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
         return "webp", "image/webp"
@@ -132,8 +187,16 @@ def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
         return "wav", "audio/x-wav"
     if head[:4] == b"RIFF" and head[8:12] == b"AVI ":
         return "avi", "video/x-msvideo"
-    if head[60:68] in (b"BOOKMOBI", b"TEXtREAd"):  # Palm database of a Kindle book
-        return "mobi", "application/x-mobipocket-ebook"
+    if head[:4] == b"FORM" and head[8:12] in (b"AIFF", b"AIFC"):
+        return "aiff", "audio/x-aiff"
+    if _is_transport_stream(head):
+        return "ts", "video/mp2t"
+    if head[:4] in (b"\x00\x01\x00\x00", b"true") and _has_font_tables(head):
+        return "ttf", "font/ttf"
+    if head[60:68] in (b"BOOKMOBI", b"TEXtREAd", b"PNRdPPrs", b"zTXTGPlm", b"DataPlkr"):
+        if head[60:68] == b"BOOKMOBI" or _has_mobi_header(path, head):
+            return "mobi", "application/x-mobipocket-ebook"
+        return "pdb", _EXT_MIME["pdb"]  # a book for Palm handhelds
     if head[:4] == b"\x1a\x45\xdf\xa3":  # EBML: the doctype tells WebM from Matroska
         webm = b"webm" in head[:64]
         return ("webm", "video/webm") if webm else ("mkv", "video/x-matroska")
@@ -150,6 +213,28 @@ def _from_magic(head: bytes, path: Path) -> tuple[str, str] | None:
     return None
 
 
+def _has_mobi_header(path: Path, head: bytes) -> bool:
+    """The oldest Kindle books have the same type as PalmDOC, but this mark in their first record."""
+    with path.open("rb") as file:
+        file.seek(int.from_bytes(head[78:82], "big") + 16)
+        return file.read(4) == b"MOBI"
+
+
+def _is_transport_stream(head: bytes) -> bool:
+    """MPEG-TS: a sync byte at the start of every packet (188 bytes, or 192 from camcorders)."""
+    return any(
+        len(head) > start + 3 * size and all(head[start + i * size] == 0x47 for i in range(4))
+        for start, size in ((0, 188), (4, 192))
+    )
+
+
+def _has_font_tables(head: bytes) -> bool:
+    """The first entries of the table directory are four-letter names."""
+    count = int.from_bytes(head[4:6], "big")
+    names = [head[12 + 16 * i : 16 + 16 * i] for i in range(min(count, 4))]
+    return 0 < count < 200 and all(len(n) == 4 and all(32 <= b < 127 for b in n) for n in names)
+
+
 def _zip_kind(path: Path) -> tuple[str, str]:
     try:
         with zipfile.ZipFile(path) as zf:
@@ -159,7 +244,7 @@ def _zip_kind(path: Path) -> tuple[str, str]:
                 if mimetype == "application/epub+zip":
                     return "epub", mimetype
                 for ext, odf in _ODF.items():
-                    if mimetype == odf:
+                    if mimetype in (odf, f"{odf}-template"):
                         return ext, odf
             for prefix, kind in _OOXML.items():
                 if any(n.startswith(prefix) for n in names) and "[Content_Types].xml" in names:

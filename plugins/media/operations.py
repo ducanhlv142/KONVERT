@@ -1,13 +1,15 @@
-"""Audio and video operations: convert, extract audio, trim, compress, GIF."""
+"""Audio and video operations: convert, extract audio, pictures and subtitles, trim, compress."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import ClassVar, Literal
 
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from core.adapters import ffmpeg
+from core.config import get_settings
 from core.errors import ValidationFailed
 from core.registry import BaseOperation, FidelityReport, JobContext, register_operation
 from plugins.media import common
@@ -21,7 +23,9 @@ def _progress(ctx: JobContext, message: str) -> ffmpeg.Progress:
 
 
 class ConvertVideoParams(BaseModel):
-    target: Literal["mp4", "mkv", "webm", "mov"] = Field("mp4", title="Convert to")
+    target: Literal[
+        "mp4", "mkv", "webm", "mov", "avi", "wmv", "flv", "mpg", "ts", "3gp"
+    ] = Field("mp4", title="Convert to")  # fmt: skip
     reencode: bool = Field(
         False,
         title="Always re-encode",
@@ -57,15 +61,20 @@ class ConvertVideo(BaseOperation):
         return common.compare(src, ffmpeg.probe(outputs[0]), expected_duration=src.duration)
 
 
-AudioTarget = Literal["mp3", "m4a", "wav", "flac", "ogg", "opus"]
+AudioTarget = Literal[
+    "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "alac", "aiff", "wma", "ac3"
+]  # fmt: skip
 # Codec already inside the source that can be copied into the target as it is.
-_SAME_CODEC = {"mp3": "mp3", "m4a": "aac", "flac": "flac", "ogg": "vorbis", "opus": "opus"}
+_SAME_CODEC = {"mp3": "mp3", "m4a": "aac", "flac": "flac", "ogg": "vorbis", "opus": "opus",
+               "aac": "aac", "alac": "alac", "wma": "wmav2", "ac3": "ac3"}  # fmt: skip
 
 
 class ConvertAudioParams(BaseModel):
     target: AudioTarget = Field("mp3", title="Convert to")
     bitrate: Literal["128", "192", "256", "320"] = Field(
-        "192", title="Bitrate (kbit/s)", description="Ignored for WAV and FLAC."
+        "192",
+        title="Bitrate (kbit/s)",
+        description="Ignored for the lossless formats WAV, FLAC, ALAC and AIFF.",
     )
 
 
@@ -89,7 +98,10 @@ class ConvertAudio(BaseOperation):
             args += ["-c:a", "copy"]
         else:
             args += _audio_codec(p.target, p.bitrate, source)
-        out = ctx.output_dir / f"{common.stem(inputs[0])}.{p.target}"
+        ext = "m4a" if p.target == "alac" else p.target  # Apple Lossless lives in .m4a files
+        if p.target == "aiff":
+            args += ["-write_id3v2", "1"]  # otherwise title and artist are lost
+        out = ctx.output_dir / f"{common.stem(inputs[0])}.{ext}"
         ffmpeg.run(inputs[0], out, args, duration=info.duration,
                    progress=_progress(ctx, "Converting"))  # fmt: skip
         return [out]
@@ -110,12 +122,17 @@ class ConvertAudio(BaseOperation):
 def _audio_codec(target: str, bitrate: str, source: ffmpeg.Stream) -> list[str]:
     if target == "wav":
         return ["-c:a", "pcm_s24le" if source.bits > 16 else "pcm_s16le"]
-    if target == "flac":
-        return ["-c:a", "flac"]
-    encoder = {"mp3": "libmp3lame", "m4a": "aac", "ogg": "libvorbis", "opus": "libopus"}[target]
+    if target == "aiff":
+        return ["-c:a", "pcm_s24be" if source.bits > 16 else "pcm_s16be"]
+    if target in ("flac", "alac"):
+        return ["-c:a", target]
+    encoder = {
+        "mp3": "libmp3lame", "m4a": "aac", "aac": "aac", "ogg": "libvorbis", "opus": "libopus",
+        "wma": "wmav2", "ac3": "ac3",
+    }[target]  # fmt: skip
     args = ["-c:a", encoder, "-b:a", f"{bitrate}k"]
-    if target == "mp3" and source.channels > 2:
-        args += ["-ac", "2"]  # MP3 has no surround
+    if target in ("mp3", "wma"):
+        args += common.stereo_48k([source])
     return args
 
 
@@ -168,6 +185,10 @@ def _trim_audio_codec(source: ffmpeg.Stream, fast: bool) -> list[str]:
     return ["-c:a", "copy"]
 
 
+# Lossless formats that cannot be written, or not cut exactly: the cut is saved as FLAC.
+_CUT_AS_FLAC = {"ape", "wv", "caf", "au", "aiff", "aif", "aifc"}
+
+
 @register_operation
 class Trim(BaseOperation):
     id: ClassVar[str] = "media.trim"
@@ -184,14 +205,15 @@ class Trim(BaseOperation):
         src = inputs[0]
         info = ffmpeg.probe(src)
         begin, stop = _range(p.start, p.end, info.duration)
-        ext = src.suffix.lstrip(".").lower()
+        ext = common.container_of(src)
         if info.video:
             container = ext if ext in common.COPY_VIDEO else "mp4"
             args = common.video_args(info, container, "high", copy=p.fast)
         else:
-            container = ext
+            container = "flac" if ext in _CUT_AS_FLAC else ext
             source = common.need_audio(info)
-            args = ["-map", "0:a:0", "-map_metadata", "0", *_trim_audio_codec(source, p.fast)]
+            codec = ["-c:a", "flac"] if ext in _CUT_AS_FLAC else _trim_audio_codec(source, p.fast)
+            args = ["-map", "0:a:0", "-map_metadata", "0", *codec]
         out = ctx.output_dir / f"{common.stem(src)}_cut.{container}"
         ffmpeg.run(
             src, out, ["-t", f"{stop - begin:.3f}", *args],
@@ -291,6 +313,9 @@ MAX_GIF_SECONDS = 30.0
 
 
 class GifParams(BaseModel):
+    format: Literal["gif", "webp"] = Field(
+        "gif", title="Format", description="WebP is smaller and has all colours."
+    )
     start: str = Field("0", title="Start (seconds or h:mm:ss)")
     seconds: int = Field(5, ge=1, le=int(MAX_GIF_SECONDS), title="Length (seconds)")
     width: int = Field(480, ge=64, le=1280, title="Width (pixels)")
@@ -300,11 +325,11 @@ class GifParams(BaseModel):
 @register_operation
 class ToGif(BaseOperation):
     id: ClassVar[str] = "media.to_gif"
-    title: ClassVar[str] = "Video to animated GIF"
-    title_vi: ClassVar[str] = "Video thành ảnh GIF động"
+    title: ClassVar[str] = "Video to animated GIF / WebP"
+    title_vi: ClassVar[str] = "Video thành ảnh động GIF / WebP"
     group: ClassVar[str] = "media"
     input_types: ClassVar[list[str]] = common.VIDEO_TYPES
-    output_types: ClassVar[list[str]] = ["image/gif"]
+    output_types: ClassVar[list[str]] = ["image/gif", "image/webp"]
     params_schema: ClassVar[type[BaseModel]] = GifParams
     per_file: ClassVar[bool] = True
 
@@ -316,6 +341,17 @@ class ToGif(BaseOperation):
         begin, stop = _range(p.start, "", info.duration)
         length = min(float(p.seconds), stop - begin) if info.duration else float(p.seconds)
         width = min(p.width, video.width)
+        if p.format == "webp":
+            out = ctx.output_dir / f"{common.stem(src)}.webp"
+            ffmpeg.run(
+                src, out,
+                ["-t", f"{length:.3f}", "-map", "0:V:0", "-an",
+                 "-vf", f"fps={p.fps},scale={width}:-1:flags=lanczos",
+                 "-c:v", "libwebp_anim", "-q:v", "80", "-loop", "0"],
+                input_args=["-ss", f"{begin:.3f}"], duration=length,
+                progress=_progress(ctx, "Making WebP"),
+            )  # fmt: skip
+            return [out]
         # A palette built from the clip itself: far better colours than the fixed GIF palette.
         graph = (
             f"[0:V:0]fps={p.fps},scale={width}:-1:flags=lanczos,split[a][b];"
@@ -332,6 +368,113 @@ class ToGif(BaseOperation):
     def validate_output(
         self, inputs: list[Path], outputs: list[Path], params: BaseModel
     ) -> FidelityReport:
-        out = ffmpeg.probe(outputs[0])
-        size = f"{out.video.width}x{out.video.height}" if out.video else None
-        return FidelityReport(details={"size": size, "duration": round(out.duration, 2)})
+        with Image.open(outputs[0]) as im:  # FFmpeg cannot tell the length of a WebP
+            frames, size = getattr(im, "n_frames", 1), f"{im.width}x{im.height}"
+        return FidelityReport(details={"size": size, "frames": frames})
+
+
+class PicturesParams(BaseModel):
+    every: float = Field(
+        1.0, ge=0.04, le=3600, title="One picture every … seconds",
+    )  # fmt: skip
+    start: str = Field("0", title="Start (seconds or h:mm:ss)")
+    end: str = Field("", title="End (empty = to the end)")
+    format: Literal["jpg", "png"] = Field("jpg", title="Format")
+
+
+@register_operation
+class ToPictures(BaseOperation):
+    id: ClassVar[str] = "media.to_images"
+    title: ClassVar[str] = "Take pictures from a video"
+    title_vi: ClassVar[str] = "Trích ảnh từ video"
+    group: ClassVar[str] = "media"
+    input_types: ClassVar[list[str]] = common.VIDEO_TYPES
+    output_types: ClassVar[list[str]] = ["image/jpeg", "image/png"]
+    params_schema: ClassVar[type[BaseModel]] = PicturesParams
+    per_file: ClassVar[bool] = True
+
+    def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
+        p = PicturesParams.model_validate(params)
+        src = inputs[0]
+        info = ffmpeg.probe(src)
+        common.need_video(info)
+        begin, stop = _range(p.start, p.end, info.duration)
+        limit = get_settings().max_output_files
+        if (stop - begin) / p.every > limit:
+            raise ValidationFailed(
+                f"That would be more than {limit} pictures. Take fewer, or a shorter part."
+            )
+        folder = ctx.work_dir / "pictures"
+        folder.mkdir(parents=True, exist_ok=True)
+        quality = ["-q:v", "2"] if p.format == "jpg" else []
+        ffmpeg.run(
+            src, folder / f"%05d.{p.format}",
+            ["-t", f"{stop - begin:.3f}", "-map", "0:V:0", "-an",
+             "-vf", f"fps=1/{p.every}:round=up:start_time=0", *quality,
+             "-frames:v", str(limit)],
+            input_args=["-ss", f"{begin:.3f}"], duration=stop - begin,
+            progress=_progress(ctx, "Taking pictures"), many=True,
+        )  # fmt: skip
+        outputs = []
+        for i, picture in enumerate(sorted(folder.iterdir())):
+            seconds = begin + i * p.every
+            stamp = f"{int(seconds // 60):02d}m{seconds % 60:05.2f}s".replace(".", "_")
+            target = ctx.output_dir / f"{common.stem(src)}_{i + 1:03d}_{stamp}.{p.format}"
+            outputs.append(picture.replace(target))
+        return outputs
+
+    def validate_output(
+        self, inputs: list[Path], outputs: list[Path], params: BaseModel
+    ) -> FidelityReport:
+        video = common.need_video(ffmpeg.probe(inputs[0]))
+        with Image.open(outputs[0]) as im:
+            ok = max(abs(im.width - video.width), abs(im.height - video.height)) <= 1
+            size = f"{im.width}x{im.height}"
+        return FidelityReport(
+            ok=ok,
+            warnings=[] if ok else ["The pictures do not have the size of the video."],
+            details={"pictures": len(outputs), "size": size},
+        )
+
+
+class SubtitlesParams(BaseModel):
+    format: Literal["srt", "vtt", "ass"] = Field("srt", title="Format")
+
+
+@register_operation
+class ExtractSubtitles(BaseOperation):
+    id: ClassVar[str] = "media.extract_subtitles"
+    title: ClassVar[str] = "Extract subtitles from a video"
+    title_vi: ClassVar[str] = "Tách phụ đề từ video"
+    group: ClassVar[str] = "media"
+    input_types: ClassVar[list[str]] = common.VIDEO_TYPES
+    output_types: ClassVar[list[str]] = ["application/x-subrip", "text/vtt", "text/x-ssa"]
+    params_schema: ClassVar[type[BaseModel]] = SubtitlesParams
+    per_file: ClassVar[bool] = True
+
+    def run(self, inputs: list[Path], params: BaseModel, ctx: JobContext) -> list[Path]:
+        p = SubtitlesParams.model_validate(params)
+        src = inputs[0]
+        tracks = ffmpeg.probe(src).of("subtitle")
+        text = [i for i, s in enumerate(tracks) if s.codec in common.TEXT_SUBTITLES]
+        if not text:
+            raise ValidationFailed(
+                "The subtitles of this video are pictures, not text, and cannot be extracted."
+                if tracks
+                else "This video has no subtitle track."
+            )
+        outputs = []
+        for n, index in enumerate(text, 1):
+            number = f"_{n}" if len(text) > 1 else ""
+            out = ctx.output_dir / f"{common.stem(src)}{number}.{p.format}"
+            ffmpeg.run(src, out, ["-map", f"0:s:{index}"])
+            outputs.append(out)
+        return outputs
+
+    def validate_output(
+        self, inputs: list[Path], outputs: list[Path], params: BaseModel
+    ) -> FidelityReport:
+        tracks = ffmpeg.probe(inputs[0]).of("subtitle")
+        lost = len(tracks) - len(outputs)
+        warnings = [f"{lost} subtitle track(s) are pictures, not text."] if lost else []
+        return FidelityReport(ok=not warnings, warnings=warnings, details={"tracks": len(outputs)})

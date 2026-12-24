@@ -1,9 +1,9 @@
 # KONVERT
 
-One place to convert and edit files — PDF, Office, images, CAD, media, ebooks — with optional AI.
+One place to convert and edit files — PDF, Office, images, CAD, media, ebooks, Markdown and LaTeX, data, subtitles, fonts, archives — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: sign in with Google, v0.12.0.** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: v0.13.0.** See `docs/LIMITATIONS.md`.
 
 ## Run
 
@@ -15,15 +15,23 @@ docker compose up --build
 Open http://localhost:3000, drop a PDF, pick an operation, run, download.
 
 **Office:** Word/Excel/PowerPoint/ODF/RTF → PDF, Office ↔ Office, PDF → DOCX/TXT/HTML.
-**Images:** convert (HEIC, AVIF, WebP, TIFF, SVG…), rotate, flip, crop, resize, adjust, compress, remove EXIF/GPS, straighten document photos, batch with ZIP download.
+**Images:** convert (HEIC, AVIF, WebP, TIFF, SVG, PSD, ICO, JPEG 2000…), rotate, flip, crop, resize, adjust, compress, remove EXIF/GPS, straighten document photos, batch with ZIP download.
 
 **OCR (Vietnamese + English):** scanned PDF → searchable PDF (the scan itself is kept untouched), photos/scans → searchable PDF, PDF/image → TXT, with a confidence report per page.
 
-**Video and audio:** convert (MP4, MKV, WebM, MOV; MP3, M4A, WAV, FLAC, OGG, Opus), extract sound, trim, compress/resize, video → GIF.
+**Video and audio:** convert (MP4, MKV, WebM, MOV, AVI, WMV, FLV, MPG, TS, 3GP; MP3, M4A, WAV, FLAC, OGG, Opus, AAC, ALAC, AIFF, WMA, AC3), extract sound, pictures or subtitles, trim, compress/resize, video → animated GIF/WebP.
+
+**Ebooks:** EPUB, MOBI, AZW3, FB2, LIT, LRF, PDB, DOCX, TXT → each other, PDF, RTF and HTML; EPUB from a document; comics (CBZ, CBR) → PDF.
+
+**Documents as text:** Markdown, HTML, LaTeX, Typst, reStructuredText, Org, AsciiDoc, MediaWiki, notebooks ↔ each other, Word, PDF, PowerPoint.
+
+**Data:** Excel, CSV, TSV, JSON, JSON Lines, YAML, TOML, XML → each other, Markdown and HTML tables.
+
+**Subtitles, fonts, archives:** SRT/VTT/ASS with time shift · TTF/OTF/WOFF/WOFF2 · ZIP, 7z, RAR, TAR, CAB, ISO → ZIP or TAR.
 
 **CAD:** DWG/DXF → PDF, PNG, SVG at a fixed scale, DWG → DXF, old Vietnamese fonts (TCVN3, VNI) read as Unicode.
 
-**PDF tools:** merge · split · rotate · reorder/delete pages (thumbnail grid) · extract · compress (lossless or lossy) · password · watermark · page numbers · stamp image · images ↔ PDF.
+**PDF tools:** merge · split · rotate · reorder/delete pages (thumbnail grid) · extract · compress (lossless or lossy) · password · watermark · page numbers · stamp image · images ↔ PDF · tables → Excel · pages → PowerPoint · PDF/A.
 
 ### Sign in with Google
 
@@ -61,7 +69,7 @@ With Docker there is nothing to install: the image contains LibreDWG. Without Do
 
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22, pnpm and a Redis on localhost.
 OCR needs Tesseract 5 with the `vie`, `eng` and `osd` models (set `KONVERT_TESSERACT_CMD` and
-`KONVERT_TESSDATA_DIR` if they are not in the default place); Office conversion needs LibreOffice, media needs FFmpeg; ebooks need Calibre (`ebook-convert`) and Pandoc; DXF needs no extra program, DWG needs one of the readers below.
+`KONVERT_TESSDATA_DIR` if they are not in the default place); Office conversion needs LibreOffice, media needs FFmpeg; ebooks need Calibre (`ebook-convert`) and Pandoc (also used for Markdown, LaTeX…); 7z and RAR need `bsdtar` (Linux package `libarchive-tools`; part of Windows); DXF needs no extra program, DWG needs one of the readers below.
 
 ```bash
 uv sync && pnpm install

@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     # DWG: the ODA File Converter is used when it is installed, otherwise LibreDWG's dwg2dxf.
     oda_cmd: str = "ODAFileConverter"
     dwg2dxf_cmd: str = "dwg2dxf"
+    # Archives: bsdtar reads 7z, RAR, CAB... (Windows has it as System32\\tar.exe).
+    bsdtar_cmd: str = "bsdtar"
     # AI models (ONNX files such as U²-Net) are installed here by an administrator, never fetched silently.
     models_dir: str = ""
 

@@ -10,6 +10,8 @@ import json
 import os
 import re
 import shutil
+import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -95,3 +97,69 @@ def to_epub(
     _run(["-f", fmt, "-t", "epub3", "-o", str(out), *args, str(src)], work_dir)
     if not out.is_file() or out.stat().st_size == 0:
         raise OperationFailed("The book could not be created.")
+
+
+def through_html(src: Path, fmt: str, work_dir: Path, *, embed: bool = False) -> dict[str, Any]:
+    """Syntax tree of `src` read again from the HTML Pandoc makes of it.
+
+    HTML inside Markdown is only passed along by the Markdown reader; this way it becomes real
+    text, tables and so on. `embed` puts pictures stored in the file into the tree as data: links.
+    """
+    work_dir.mkdir(parents=True, exist_ok=True)
+    page = work_dir / "through.html"
+    args = ["-f", fmt, "-t", "html5", "--math-method=mathml", "-o", str(page), str(src)]
+    _run([*args, *(["-s", "--embed-resources"] if embed else [])], work_dir)
+    if embed:  # keep only the body: the title would appear twice
+        whole = page.read_text(encoding="utf-8")
+        body = whole[whole.index(">", whole.index("<body")) + 1 : whole.rindex("</body>")]
+        page.write_text(re.sub(r"(?s)<header\b.*?</header>", "", body, count=1), encoding="utf-8")
+    return read_ast(page, "html", work_dir)
+
+
+def write_ast(tree: dict[str, Any], fmt: str, out: Path, work_dir: Path, args: list[str]) -> None:
+    work_dir.mkdir(parents=True, exist_ok=True)
+    source = work_dir / "tree.json"
+    source.write_text(json.dumps(tree), encoding="utf-8")
+    _run(["-f", "json", "-t", fmt, "-o", str(out), *args, str(source)], work_dir)
+    if not out.is_file():
+        raise OperationFailed("The document could not be written.")
+
+
+_A4 = (
+    b'<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" '
+    b'w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>'
+)
+
+
+def reference(kind: str, work_dir: Path, fonts: dict[str, str]) -> Path:
+    """Pandoc's own template for `kind` (docx, pptx, odt) with other fonts.
+
+    Its default is Aptos, which only new versions of Office have. Where it is missing, single
+    Vietnamese letters can end up in a different font than the rest of the word.
+    """
+    work_dir.mkdir(parents=True, exist_ok=True)
+    original, changed = work_dir / f"default.{kind}", work_dir / f"reference.{kind}"
+    _run(["-o", str(original), "--print-default-data-file", f"reference.{kind}"], work_dir)
+    with zipfile.ZipFile(original) as src, zipfile.ZipFile(changed, "w") as out:
+        for info in src.infolist():
+            data = src.read(info)
+            if info.filename.endswith(".xml"):
+                if info.filename == "word/document.xml":  # A4 instead of US Letter
+                    data = data.replace(b"</w:footnotePr>", b"</w:footnotePr>" + _A4, 1)
+                for old, new in fonts.items():
+                    data = data.replace(f'"{old}"'.encode(), f'"{new}"'.encode())
+            out.writestr(info, data)
+    return changed
+
+
+def walk(node: Any) -> Iterator[dict[str, Any]]:
+    """Every element of a syntax tree, in reading order."""
+    if isinstance(node, list):
+        for child in node:
+            yield from walk(child)
+    elif isinstance(node, dict):
+        if "t" in node:
+            yield node
+        for child in node.values():
+            if isinstance(child, list | dict):
+                yield from walk(child)

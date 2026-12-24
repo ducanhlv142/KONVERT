@@ -91,14 +91,26 @@ def pdf_to_images(
     try:
         for index in indexes:
             page = doc[index]
+            if fmt == "svg":  # letters become shapes, so the look does not depend on fonts
+                target = out_dir / f"{stem}_p{index + 1:03d}.svg"
+                target.write_text(page.get_svg_image(text_as_path=True), encoding="utf-8")
+                outputs.append(target)
+                continue
             pixels = page.rect.width * page.rect.height * (dpi / 72) ** 2
             if pixels > get_settings().max_image_pixels:
                 raise OperationFailed(
                     "A page is too large to render at this resolution. Lower the DPI."
                 )
             pix = page.get_pixmap(dpi=dpi, alpha=False)
-            target = out_dir / f"{stem}_p{index + 1:03d}.{'jpg' if fmt == 'jpg' else 'png'}"
-            pix.save(target, jpg_quality=92) if fmt == "jpg" else pix.save(target)
+            target = out_dir / f"{stem}_p{index + 1:03d}.{fmt}"
+            if fmt == "jpg":
+                pix.save(target, jpg_quality=92)
+            elif fmt == "png":
+                pix.save(target)
+            else:
+                picture = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                options = {"compression": "tiff_lzw"} if fmt == "tiff" else {"quality": 90}
+                picture.save(target, dpi=(dpi, dpi), **options)
             outputs.append(target)
     finally:
         doc.close()

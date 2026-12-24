@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import struct
 import unicodedata
 import zipfile
 from pathlib import Path
@@ -89,7 +90,7 @@ def to_cp1258(text: str) -> bytes:
 def words_of(path: Path) -> set[str]:
     from plugins.ebook import common
 
-    ext = detect(path, path.name).extension
+    ext = "htmlz" if path.suffix == ".htmlz" else detect(path, path.name).extension
     text = common.plain_text(path, "azw3" if ext == "mobi" else ext, path.parent / "w")
     assert text is not None
     return officetext.words(text)
@@ -115,7 +116,10 @@ def test_formats_are_detected(tmp_path: Path) -> None:
 
 # --- Calibre --------------------------------------------------------------------------------------
 @needs_calibre
-@pytest.mark.parametrize("target", ["mobi", "azw3", "fb2", "docx", "txt", "pdf"])
+@pytest.mark.parametrize(
+    "target",
+    ["mobi", "azw3", "fb2", "docx", "txt", "pdf", "rtf", "htmlz", "lit", "lrf", "pdb"],
+)
 def test_epub_keeps_every_vietnamese_word(tmp_path: Path, target: str) -> None:
     src = make_epub(tmp_path / "sách.epub")
     (out,), report = run("ebook.convert", [src], {"target": target}, tmp_path / "o")
@@ -126,8 +130,29 @@ def test_epub_keeps_every_vietnamese_word(tmp_path: Path, target: str) -> None:
         assert report.details["title"] == TITLE
 
 
+def _palm(path: Path, text: bytes) -> Path:
+    """The smallest uncompressed PalmDOC file."""
+    first = 78 + 2 * 8
+    header = struct.pack(">HHIHHHH", 1, 0, len(text), 1, 4096, 0, 0)
+    table = struct.pack(">II", first, 0) + struct.pack(">II", first + len(header), 1)
+    head = b"Sach".ljust(60, b"\0") + b"TEXtREAd" + b"\0" * 8 + struct.pack(">H", 2)
+    path.write_bytes(head + table + header + text)
+    return path
+
+
+def test_encoding_of_palm_books(tmp_path: Path) -> None:
+    from plugins.ebook.common import _unpack_palm, reading_args
+
+    new = _palm(tmp_path / "a.pdb", "Tiếng Việt ".encode())
+    old = _palm(tmp_path / "b.pdb", "Caf\u00e9 fran\u00e7ais ".encode("cp1252"))
+    assert detect(new, new.name).extension == "pdb"
+    assert reading_args(new, "pdb") == ["--input-encoding", "utf-8"]
+    assert reading_args(old, "pdb") == [] and reading_args(new, "mobi") == []
+    assert _unpack_palm(b"\x02\xc3\xb2ab\x80\x11\xe1").decode() == "òababab a"
+
+
 @needs_calibre
-@pytest.mark.parametrize("via", ["mobi", "azw3", "fb2"])
+@pytest.mark.parametrize("via", ["mobi", "azw3", "fb2", "lit", "lrf", "pdb"])
 def test_roundtrip_through_another_format(tmp_path: Path, via: str) -> None:
     (mid,), _ = run(
         "ebook.convert", [make_epub(tmp_path / "a.epub")], {"target": via}, tmp_path / "1"

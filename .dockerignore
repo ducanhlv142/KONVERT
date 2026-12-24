@@ -2,7 +2,7 @@
 .venv
 **/node_modules
 **/.next
-data
+/data
 tests
 docs
 **/__pycache__
