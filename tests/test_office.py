@@ -165,6 +165,8 @@ def test_a_result_that_never_ends_is_stopped(
     [
         ("apple 2009.pages", "docx", "Document Liberation"), ("apple 2013.pages", "docx", "A5 page"),
         ("apple 2013.numbers", "xlsx", "Groceries"), ("apple 2018.key", "pptx", "LIBREOFFICE 6.2"),
+        ("apple 2013.numbers", "ods", "Groceries"), ("apple 2018.key", "odp", "LIBREOFFICE 6.2"),
+        ("apple 2013.pages", "odt", "A5 page"),
         ("letter.wpd", "docx", "FURTHER"),
     ],
 )  # fmt: skip
@@ -178,7 +180,7 @@ def test_apple_and_wordperfect_files(tmp_path: Path, name: str, target: str, wor
     with pymupdf.open(pdf) as doc:
         assert words.lower() in " ".join(" ".join(p.get_text() for p in doc).split()).lower()
     charts = ["1 charts could not be read and are missing in the result."]
-    assert report.warnings == pdf_report.warnings == (charts if target == "xlsx" else [])
+    assert report.warnings == pdf_report.warnings == (charts if "numbers" in name else [])
     if name != "letter.wpd":
         assert report.details["missing_words_ratio"] == 0
         maker = "Pages" if name == "apple 2009.pages" else "LibreOffice"
@@ -326,3 +328,20 @@ def test_pdf_to_text_and_html(tmp_path: Path) -> None:
     # Some fonts (Arial on Windows) map the space glyph to a no-break space.
     body = htmllib.unescape(html.read_text(encoding="utf-8")).replace("\xa0", " ")
     assert 'id="page-2"' in body and "Bún chả Đà Nẵng" in body and "Phở" not in body
+
+
+def test_the_words_of_opendocument_files_are_read_in_order(tmp_path: Path) -> None:
+    from core.adapters import officetext
+
+    text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    path = tmp_path / "a.odt"
+    with zipfile.ZipFile(path, "w") as package:
+        package.writestr(
+            "content.xml",
+            f'<a xmlns:text="{text}"><text:h>Đề mục</text:h><text:p>Đư<text:span>ờ<text:span>n'
+            "</text:span>g</text:span> về<text:s/>nhà<text:tab/>xa</text:p></a>",
+        )
+    assert officetext.every_text(path) == "Đề mục\nĐường về nhà xa"
+    with zipfile.ZipFile(tmp_path / "b.zip", "w") as package:
+        package.writestr("x.txt", "x")
+    assert officetext.every_text(tmp_path / "b.zip") is None

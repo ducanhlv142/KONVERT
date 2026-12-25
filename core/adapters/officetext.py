@@ -6,7 +6,9 @@ import io
 import re
 import unicodedata
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 
 def words(text: str) -> set[str]:
@@ -97,8 +99,22 @@ def _pptx(path: Path) -> str:
     return "\n".join(parts)
 
 
+_ODF_TEXT = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
+
+
+def _pieces(part: Any) -> Iterator[str]:
+    """The text of an OpenDocument paragraph, where spaces, tabs and line ends can be elements."""
+    if part.tag in (f"{_ODF_TEXT}s", f"{_ODF_TEXT}tab", f"{_ODF_TEXT}line-break"):
+        yield " "
+    yield part.text or ""
+    for child in part.iterchildren("*"):
+        yield from _pieces(child)
+        yield child.tail or ""
+
+
 def every_text(path: Path) -> str | None:
-    """All text of a DOCX/XLSX/PPTX: also text boxes, headers, notes and shapes on a sheet."""
+    """All text of a DOCX/XLSX/PPTX or ODT/ODS/ODP: also text boxes, headers, notes and shapes on a
+    sheet. None for files that are neither."""
     from lxml import etree
 
     wanted = re.compile(
@@ -106,13 +122,23 @@ def every_text(path: Path) -> str | None:
         r"|xl/drawings/drawing\d+\.xml|xl/worksheets/sheet\d+\.xml"
         r"|ppt/(slides|notesSlides)/\w+\.xml"
     )
+    open_document = ("content.xml", "styles.xml")  # headers and footers are among the styles
     parser = etree.XMLParser(resolve_entities=False, no_network=True, recover=True)
     parts: list[str] = []
     try:
         with zipfile.ZipFile(path) as package:
-            for name in package.namelist():
-                if not wanted.fullmatch(name):
-                    continue
+            names = package.namelist()
+            if "content.xml" in names:
+                for name in set(open_document) & set(names):
+                    root = etree.fromstring(package.read(name), parser)
+                    parts += [
+                        "".join(_pieces(p)) for p in root.iter(f"{_ODF_TEXT}p", f"{_ODF_TEXT}h")
+                    ]
+                return "\n".join(parts)
+            names = [n for n in names if wanted.fullmatch(n)]
+            if not names:
+                return None
+            for name in names:
                 for block in etree.fromstring(package.read(name), parser).iter("{*}p", "{*}si"):
                     parts.append("".join(t.text or "" for t in block.iter("{*}t")))
     except (zipfile.BadZipFile, etree.XMLSyntaxError, KeyError):
