@@ -17,7 +17,7 @@ from core.cleanup import cleanup_expired
 from core.config import get_settings
 from core.db import ACTIVE_STATES, Job, session_scope
 from core.errors import OperationFailed
-from worker.tasks import run_job
+from worker.tasks import process
 
 log = logging.getLogger("konvert.local")
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="job")
@@ -39,11 +39,22 @@ def _run(job_id: str) -> None:
     limit.daemon = True
     limit.start()
     try:
-        run_job(job_id)
+        # Not through the Celery task: it is set up at its first call, and two first calls at the same
+        # time get in each other's way.
+        process(job_id)
     except Exception:
         log.exception("job %s could not be run", job_id)
+        _fail(job_id)  # or it would wait for ever
     finally:
         limit.cancel()
+
+
+def _fail(job_id: str) -> None:
+    with session_scope() as db:
+        job = db.get(Job, job_id)
+        if job is not None and job.status in ACTIVE_STATES:
+            job.status = "failed"
+            job.error = "Processing failed. Please try another file or settings."
 
 
 def give_up_old_jobs() -> int:

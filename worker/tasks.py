@@ -37,8 +37,8 @@ def _update(job_id: str, **fields: object) -> dict[str, object] | None:
     return public
 
 
-@app.task(name="worker.tasks.run_job")  # type: ignore[untyped-decorator]
-def run_job(job_id: str) -> None:
+def process(job_id: str) -> None:
+    """Runs one job and stores how it ended. Knows nothing of Celery (see worker/local.py)."""
     settings = get_settings()
     storage = LocalStorage(settings.data_dir)
 
@@ -101,6 +101,11 @@ def run_job(job_id: str) -> None:
         op = get_registry().get(op_id)
         if op is not None:
             scrub_secrets(job_id, op.secret_params)
+
+
+@app.task(name="worker.tasks.run_job")  # type: ignore[untyped-decorator]
+def run_job(job_id: str) -> None:
+    process(job_id)
 
 
 @app.task(name="worker.tasks.cleanup_expired_task")  # type: ignore[untyped-decorator]
