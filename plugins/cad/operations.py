@@ -16,6 +16,16 @@ from plugins.cad import render
 DXF = "image/vnd.dxf"
 DWG = "image/vnd.dwg"
 
+
+def _dwg_offered() -> bool:
+    """Whether to offer DWG at all.
+
+    On one computer (apps/local.py) this very process converts, so it knows whether a reader is there.
+    On a server the API runs apart from the workers and cannot know; there the image has a reader.
+    """
+    return not get_settings().local or dwg.reader() is not None
+
+
 # Results of `run` handed to `validate_output` (same process, one after the other).
 _results: dict[str, tuple[render.Rendered, dwg.Converted | None]] = {}
 _readers: dict[str, dwg.Converted] = {}
@@ -64,7 +74,7 @@ class DxfConvert(BaseOperation):
     title: ClassVar[str] = "CAD: DWG or DXF to PDF, PNG or SVG (to scale)"
     title_vi: ClassVar[str] = "CAD: DWG hoặc DXF sang PDF, PNG hoặc SVG (đúng tỉ lệ)"
     group: ClassVar[str] = "cad"
-    input_types: ClassVar[list[str]] = [DXF, DWG]
+    input_types: ClassVar[list[str]] = [DXF, DWG] if _dwg_offered() else [DXF]
     output_types: ClassVar[list[str]] = ["application/pdf", "image/png", "image/svg+xml"]
     params_schema: ClassVar[type[BaseModel]] = DxfParams
     per_file: ClassVar[bool] = True
@@ -126,7 +136,6 @@ class NoParams(BaseModel):
     pass
 
 
-@register_operation
 class DwgToDxf(BaseOperation):
     id: ClassVar[str] = "cad.dwg_to_dxf"
     title: ClassVar[str] = "CAD: DWG to DXF"
@@ -167,3 +176,7 @@ class DwgToDxf(BaseOperation):
                 "objects_in_model_space": count,
             },
         )
+
+
+if _dwg_offered():
+    register_operation(DwgToDxf)

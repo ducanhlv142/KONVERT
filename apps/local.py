@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "apps" / "web"
 API_PORT, WEB_PORT = 8000, 3000  # the page is built for this port of the API (next.config.ts)
 ADDRESS = f"http://localhost:{WEB_PORT}"
+HERE = ROOT / "engines"  # programs and data that need no installer can simply be put here
 BUILT = WEB / ".next" / "konvert-local"  # written when the page is complete
 # Next.js would write its own name into the title of the window.
 _NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # exists on Windows only
@@ -39,7 +40,10 @@ ENGINES: list[tuple[str, tuple[str, ...], str, tuple[str, ...]]] = [
      ("{local}/Pandoc/pandoc.exe", "{programs}/Pandoc/pandoc.exe")),
     ("Ghostscript", ("gs", "gswin64c", "gswin32c"), "PDF/A", ("{programs}/gs/gs*/bin/gswin64c.exe",)),
     ("Java", ("java",), "kiểm tra PDF/A", ("{programs}/Eclipse Adoptium/*/bin/java.exe",)),
-    ("veraPDF", ("verapdf",), "kiểm tra PDF/A", ("{local}/verapdf/verapdf.bat",)),
+    ("veraPDF", ("verapdf",), "kiểm tra PDF/A",
+     ("{here}/verapdf/verapdf.bat", "{local}/verapdf/verapdf.bat")),
+    ("LibreDWG hoặc ODA File Converter", ("ODAFileConverter", "dwg2dxf"), "đọc bản vẽ DWG của AutoCAD",
+     ("{programs}/ODA/ODAFileConverter*/ODAFileConverter.exe", "{here}/libredwg*/dwg2dxf.exe")),
 ]  # fmt: skip
 
 
@@ -53,18 +57,34 @@ def find_engines() -> list[tuple[str, str]]:
             missing.append((name, use))
         else:  # at the end: LibreOffice brings a Python of its own, which must not come first
             os.environ["PATH"] += os.pathsep + str(found.parent)
+    return missing + _missing_data()
+
+
+def _missing_data() -> list[tuple[str, str]]:
+    """Files that a program needs besides itself."""
+    missing = []
+    tesseract = shutil.which("tesseract")
+    languages = os.environ.get("KONVERT_TESSDATA_DIR") or (
+        str(Path(tesseract).parent / "tessdata") if tesseract else ""
+    )
+    if tesseract and not (Path(languages) / "vie.traineddata").is_file():
+        missing.append(("Dữ liệu tiếng Việt của Tesseract", "nhận dạng chữ tiếng Việt"))
+    models = os.environ.get("KONVERT_MODELS_DIR")
+    if not models or not any(Path(models).glob("*.onnx")):
+        missing.append(("Mô hình AI", "xoá nền ảnh"))
     return missing
 
 
 def _installed(places: tuple[str, ...]) -> Path | None:
-    roots = {
+    roots: dict[str, list[str | None]] = {
         "programs": [os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)")],
         "local": [os.environ.get("LOCALAPPDATA")],
+        "here": [str(HERE)],
     }
     for place in places:
         root, _, pattern = place.partition("/")
-        for folder in filter(None, roots[root.strip("{}")]):
-            if found := sorted(Path(folder).glob(pattern)):
+        for folder in roots[root.strip("{}")]:
+            if folder and (found := sorted(Path(folder).glob(pattern))):
                 return found[-1]  # the newest version
     return None
 
@@ -79,12 +99,10 @@ def configure() -> None:
         "KONVERT_DATABASE_URL": f"sqlite:///{(data / 'konvert.db').as_posix()}",
     }
     own = Path(os.environ.get("LOCALAPPDATA", "")) / "konvert"
-    for key, folder in (
-        ("KONVERT_TESSDATA_DIR", own / "tessdata"),
-        ("KONVERT_MODELS_DIR", own / "models"),
-    ):
-        if not os.environ.get(key) and folder.is_dir():
-            os.environ[key] = str(folder)
+    for key, name in (("KONVERT_TESSDATA_DIR", "tessdata"), ("KONVERT_MODELS_DIR", "models")):
+        found = next((folder for folder in (HERE / name, own / name) if folder.is_dir()), None)
+        if found and not os.environ.get(key):
+            os.environ[key] = str(found)
 
 
 def page_is_old() -> bool:
@@ -208,7 +226,7 @@ def main() -> int:
     end_together()
     configure()
     if missing := find_engines():
-        print("Máy chưa có các phần mềm sau, nên công cụ cần đến chúng sẽ báo lỗi:")
+        print("Máy chưa có các phần sau, nên chưa dùng được công cụ cần đến chúng:")
         for name, use in missing:
             print(f"  - {name}: {use}")
     if page_is_old():

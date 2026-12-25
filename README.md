@@ -3,7 +3,7 @@
 One place to convert and edit files — PDF, Office, images, drawings, CAD, media, ebooks, Markdown and LaTeX, data, contacts and calendars, subtitles, fonts, archives — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: v0.16.0.** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: v0.16.1.** See `docs/LIMITATIONS.md`.
 
 ## Run on Windows with a double click
 
@@ -83,7 +83,9 @@ If it says that Landlock works, set `KONVERT_JOB_ISOLATION=required` in `.env`. 
 With Docker there is nothing to install: the image contains LibreDWG. Without Docker, install one of these:
 
 - [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter) (Windows, macOS, Linux; check its terms for your use). On Windows it is found in its default folder; otherwise set `KONVERT_ODA_CMD` to the full path of the program.
-- [LibreDWG](https://github.com/LibreDWG/libredwg/releases/tag/0.15): unpack `libredwg-0.15-win64.zip` and set `KONVERT_DWG2DXF_CMD` to the full path of `dwg2dxf.exe`. On Linux run `docker/install-libredwg.sh`.
+- [LibreDWG](https://github.com/LibreDWG/libredwg/releases/tag/0.15): unpack `libredwg-0.15-win64.zip` into the folder `engines\libredwg-0.15` of this project, where `KONVERT.bat` finds it. When you start the parts yourself, set `KONVERT_DWG2DXF_CMD` to the full path of `dwg2dxf.exe`. On Linux run `docker/install-libredwg.sh`.
+
+Without a reader, `KONVERT.bat` says so in its window and the page does not offer DWG.
 
 ## Develop without Docker
 

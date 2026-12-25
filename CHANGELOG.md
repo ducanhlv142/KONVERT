@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1 — DWG after a double click
+
+- **`KONVERT.bat` finds a DWG reader** (ODA File Converter, or LibreDWG in the folder `engines`), says in its window when there is none, and the page then no longer offers DWG only to refuse it.
+- The window also names missing language data for text recognition and missing models for background removal, and looks for them and for veraPDF in `engines`.
+- **Fixed:** when the first two jobs after the start came at the same moment, one of them could wait for ever. A job that cannot be started is now shown as failed.
+
 ## 0.16.0 — Every format in sight, and a double click to start
 
 - **What do you have?** All 139 formats are on the first page now, in groups people know (PDF and Word, Excel, pictures, video, music, drawings, ebooks…) and with the program or device they come from: DWG AutoCAD, HEIC iPhone, AZW3 Kindle. The search finds them by these names, too.

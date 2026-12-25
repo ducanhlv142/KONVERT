@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -108,6 +109,28 @@ def test_a_job_that_takes_too_long_is_stopped(  # type: ignore[no-untyped-def]
     assert endless["job"].poll() is not None
 
 
+def test_jobs_do_not_go_through_celery(alone, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    """Its tasks are set up at the first call; of two first calls at once, one was lost."""
+
+    def no(*_a: object, **_k: object) -> None:
+        raise AssertionError("Celery was used")
+
+    monkeypatch.setattr(type(tasks.run_job), "__call__", no)
+    job = _start(alone, "_debug.echo", upload(alone, b"x")["file_id"])
+    assert _wait(alone, job["id"], "succeeded", "failed")["status"] == "succeeded"
+
+
+def test_a_job_that_cannot_be_run_does_not_wait_for_ever(  # type: ignore[no-untyped-def]
+    alone, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_job_id: str) -> None:
+        raise RuntimeError("no room")
+
+    monkeypatch.setattr(local, "process", broken)
+    job = _start(alone, "_debug.echo", upload(alone, b"x")["file_id"])
+    assert "Processing failed" in _wait(alone, job["id"], "failed")["error"]
+
+
 def test_jobs_of_the_last_time_are_given_up(client) -> None:  # type: ignore[no-untyped-def]
     with session_scope() as db:
         for state in ("queued", "running", "succeeded"):
@@ -134,6 +157,7 @@ def test_installed_programs_are_found(monkeypatch: pytest.MonkeyPatch, tmp_path:
     monkeypatch.setenv("PROGRAMFILES(X86)", "")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "nothing"))
     monkeypatch.setenv("PATH", str(tmp_path / "own"))
+    monkeypatch.setattr(launcher, "_missing_data", list)
     monkeypatch.setattr(launcher, "ENGINES", [
         ("Ghostscript", ("gswin64c",), "PDF/A", (f"{{programs}}/gs/gs*/bin/gswin64c{ending}",)),
         ("Pandoc", ("pandoc",), "Markdown", ("{local}/Pandoc/pandoc.exe",)),
@@ -142,6 +166,66 @@ def test_installed_programs_are_found(monkeypatch: pytest.MonkeyPatch, tmp_path:
     first, *rest = os.environ["PATH"].split(os.pathsep)
     assert Path(first).name == "own"  # what the person set up comes first
     assert [Path(p).parent.name for p in rest] == ["gs10.08.1"]
+
+
+def test_the_folder_of_the_project_is_searched_and_gaps_are_named(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ending = ".exe" if sys.platform == "win32" else ""
+    here = tmp_path / "engines"
+    program = tmp_path / "bin" / f"tesseract{ending}"
+    program.parent.mkdir()
+    program.write_bytes(b"")
+    program.chmod(0o755)
+    monkeypatch.setattr(launcher, "HERE", here)
+    monkeypatch.setattr(launcher, "ROOT", tmp_path)
+    monkeypatch.setattr(launcher, "ENGINES", [e for e in launcher.ENGINES if "dwg2dxf" in e[1]])
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    os.environ |= {
+        "PATH": str(program.parent),
+        "PROGRAMFILES": str(tmp_path / "no"),
+        "PROGRAMFILES(X86)": "",
+        "LOCALAPPDATA": str(tmp_path / "no"),
+    }
+    os.environ.pop("KONVERT_TESSDATA_DIR", None)
+    os.environ.pop("KONVERT_MODELS_DIR", None)
+    launcher.configure()
+    names = " ".join(name for name, _use in launcher.find_engines())
+    assert "LibreDWG" in names and "Tesseract" in names and "AI" in names
+
+    for name in ("libredwg-0.15/dwg2dxf.exe", "tessdata/vie.traineddata", "models/u2net.onnx"):
+        (here / name).parent.mkdir(parents=True)
+        (here / name).write_bytes(b"")
+    launcher.configure()
+    assert launcher.find_engines() == []
+    assert str(here / "libredwg-0.15") in os.environ["PATH"]
+
+
+@pytest.mark.parametrize(
+    ("alone", "reader", "offered"),
+    [("true", False, False), ("true", True, True), ("false", False, True)],
+)
+def test_dwg_is_offered_only_when_it_can_be_read(
+    alone: str, reader: bool, offered: bool, tmp_path: Path
+) -> None:
+    program = tmp_path / "dwg2dxf.exe"
+    if reader:
+        program.write_bytes(b"")
+        program.chmod(0o755)
+    code = (
+        "import json; from core.registry import load_plugins;"
+        "print(json.dumps({o['id']: o['inputs'] for o in load_plugins().describe()}))"
+    )
+    env = os.environ | {
+        "KONVERT_LOCAL": alone,
+        "KONVERT_DWG2DXF_CMD": str(program),
+        "KONVERT_ODA_CMD": "no-such-program",
+        "PROGRAMFILES": str(tmp_path),
+    }
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, check=True)  # noqa: S603
+    tools = json.loads(out.stdout)
+    assert ("dwg" in tools["cad.dxf_convert"], "cad.dwg_to_dxf" in tools) == (offered, offered)
+    assert "dxf" in tools["cad.dxf_convert"]
 
 
 def test_the_page_is_built_again_after_a_change(

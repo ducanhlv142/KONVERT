@@ -3,6 +3,7 @@
 **/node_modules
 **/.next
 /data
+/engines
 tests
 docs
 **/__pycache__

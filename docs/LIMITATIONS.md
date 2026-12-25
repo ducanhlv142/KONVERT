@@ -41,7 +41,7 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 
 ## KONVERT.bat (one computer)
 
-- **It installs nothing.** Python, Node, the libraries and the conversion programs must be there; the window says what is missing.
+- **It installs nothing.** Python, Node, the libraries and the conversion programs must be there; the window says what is missing. Programs and data without an installer can be put into the folder `engines` (`libredwg-*`, `verapdf`, `tessdata`, `models`). Only DWG disappears from the page when its reader is missing; tools that need another missing program are still shown and fail with a message.
 - **No lock and no memory cap on Windows** (see Hardening): jobs have their own process, but a hijacked converter has the rights of the person who started it. Only convert files you would also open yourself.
 - **Ports 3000 and 8000 are fixed.** If another program uses one of them, KONVERT says so and does not start.
 - **Two jobs run at the same time;** more wait. Jobs that were running when the window was closed are shown as failed at the next start.

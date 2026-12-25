@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 /data/
+/engines/
 *.db
 node_modules/
 .next/
