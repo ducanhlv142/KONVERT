@@ -96,6 +96,8 @@ class RateLimit(BaseHTTPMiddleware):
     ) -> Response:
         if request.url.path == "/api/health" or time.monotonic() < self._skip_until:
             return await call_next(request)
+        if get_settings().local:  # one person on their own computer
+            return await call_next(request)
         limit = get_settings().rate_limit_per_minute
         ip = request.client.host if request.client else "unknown"
         key = f"konvert:rl:{ip}:{int(time.time() // 60)}"

@@ -13,11 +13,12 @@ router = APIRouter(tags=["health"])
 def health() -> dict[str, str]:
     """Liveness plus dependency checks (no sensitive details)."""
     status = {"api": "ok"}
-    try:
-        redis.Redis.from_url(get_settings().redis_url, socket_timeout=1).ping()
-        status["redis"] = "ok"
-    except redis.RedisError:
-        status["redis"] = "down"
+    if not get_settings().local:
+        try:
+            redis.Redis.from_url(get_settings().redis_url, socket_timeout=1).ping()
+            status["redis"] = "ok"
+        except redis.RedisError:
+            status["redis"] = "down"
     try:
         with get_engine().connect() as conn:
             conn.exec_driver_sql("SELECT 1")

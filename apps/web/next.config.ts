@@ -5,7 +5,8 @@ import type { NextConfig } from "next";
 const api = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:8000";
 
 const config: NextConfig = {
-  output: "standalone",
+  // For the Docker image. It needs links, which Windows allows only to administrators.
+  output: process.platform === "win32" ? undefined : "standalone",
   compress: false, // gzip would buffer Server-Sent Events
   poweredByHeader: false,
   experimental: { proxyTimeout: 600_000 },

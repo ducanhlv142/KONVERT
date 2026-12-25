@@ -3,16 +3,32 @@
 One place to convert and edit files — PDF, Office, images, drawings, CAD, media, ebooks, Markdown and LaTeX, data, contacts and calendars, subtitles, fonts, archives — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: v0.15.0.** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: v0.16.0.** See `docs/LIMITATIONS.md`.
 
-## Run
+## Run on Windows with a double click
+
+Double-click **`KONVERT.bat`**. The page opens in the browser at http://localhost:3000; closing the window stops everything. No Docker and no Redis needed. The first start, and the first one after an update, builds the web page, which takes about a minute.
+
+Once before the first start, with Python 3.12+, [uv](https://docs.astral.sh/uv/) and [Node 22](https://nodejs.org):
+
+```powershell
+uv sync
+```
+
+```powershell
+corepack pnpm install
+```
+
+LibreOffice, FFmpeg, Tesseract, Calibre, Pandoc and Ghostscript are used when they are installed in their usual folders; the window lists what is missing and what it is for. Only this computer can open the page. Files are in the `data` folder and are deleted after an hour, as with Docker. On other systems: `python -m apps.local`.
+
+## Run with Docker
 
 ```bash
 cp .env.example .env     # optional
 docker compose up --build
 ```
 
-Open http://localhost:3000, drop a file, press the format it should become, look at the result, download.
+Open http://localhost:3000, drop a file, press the format it should become, look at the result, download. Or start with the format: every one KONVERT reads is on the first page.
 
 **Office:** Word/Excel/PowerPoint/ODF/RTF → PDF, Office ↔ Office, PDF → DOCX/TXT/HTML; reads Pages, Numbers, Keynote and WordPerfect.
 **Images:** convert (HEIC, AVIF, WebP, TIFF, SVG, PSD, ICO, JPEG 2000…), rotate, flip, crop, resize, adjust, compress, remove EXIF/GPS, straighten document photos, batch with ZIP download.
@@ -70,6 +86,8 @@ With Docker there is nothing to install: the image contains LibreDWG. Without Do
 - [LibreDWG](https://github.com/LibreDWG/libredwg/releases/tag/0.15): unpack `libredwg-0.15-win64.zip` and set `KONVERT_DWG2DXF_CMD` to the full path of `dwg2dxf.exe`. On Linux run `docker/install-libredwg.sh`.
 
 ## Develop without Docker
+
+`python -m apps.local` (or `KONVERT.bat`) runs everything without Redis, see above. To run the parts as on a server:
 
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22, pnpm and a Redis on localhost.
 OCR needs Tesseract 5 with the `vie`, `eng` and `osd` models (set `KONVERT_TESSERACT_CMD` and

@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/konvert.db"
     redis_url: str = "redis://localhost:6379/0"
 
+    # One program on one computer (apps/local.py): jobs run in threads of the API and Redis is not
+    # used. Not for a server: there is no request limit, and only one API process may run.
+    local: bool = False
+
     ttl_seconds: int = Field(3600, ge=1)
     cleanup_interval_seconds: int = Field(60, ge=1)
     max_upload_bytes: int = Field(1024**3, ge=1)

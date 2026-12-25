@@ -59,6 +59,7 @@
   "Invalid page selection: “{}”.": "Cách chọn trang không hợp lệ: “{1}”.",
   "JavaScript in the file is not allowed in PDF/A and was removed.": "File có mã JavaScript, PDF/A không cho phép nên đã bỏ.",
   "Job not found.": "Không tìm thấy lượt chuyển này.",
+  "KONVERT was closed before this was finished. Please run it again.": "KONVERT bị tắt khi việc này chưa xong. Hãy chạy lại.",
   "Layers were merged: a PSD is read as the picture Photoshop saved.": "Các lớp đã được gộp: file PSD được đọc theo ảnh mà Photoshop đã lưu.",
   "Left out: {}.": "Đã bỏ: {1}.",
   "Ligatures such as fi and fl are now stored as single characters, so a search for words containing them may miss them. The text looks the same.": "Chữ ghép như fi, fl giờ được lưu thành một ký tự, nên tìm từ có chứa chúng có thể không ra. Nhìn thì vẫn như cũ.",

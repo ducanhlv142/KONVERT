@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from core import sandbox
+from core.adapters import proc
 from core.config import get_settings
 from core.errors import KonvertError, NotFoundError, OperationFailed
 from core.pipeline import run_operation
@@ -43,6 +44,11 @@ _HIDDEN = (
     "KONVERT_GOOGLE_CLIENT_SECRET",
 )
 _GRACE_SECONDS = 10
+
+
+# Jobs of this process, for `stop`: the child of each one, and why it was stopped.
+_running: dict[str, subprocess.Popen[bytes]] = {}
+_reasons: dict[str, Exception] = {}
 
 
 class JobCrashed(Exception):
@@ -83,6 +89,7 @@ def run(
         env=_environment(scratch),
         cwd=_ROOT,
     )
+    _running[ctx.job_id] = child
     try:
         assert child.stdin is not None and child.stdout is not None
         with contextlib.suppress(BrokenPipeError, OSError):
@@ -97,8 +104,11 @@ def run(
                 answer = message
         child.wait(timeout=_GRACE_SECONDS)
     finally:  # also on a time limit, which arrives here as an exception
+        del _running[ctx.job_id]
         _stop(child)
         _remove_old_sockets()
+    if reason := _reasons.pop(ctx.job_id, None):
+        raise reason
     if answer is None:
         raise JobCrashed(f"exit code {child.returncode}")
     if "error" in answer:
@@ -155,15 +165,30 @@ def _remove_old_sockets(folder: Path = Path("/tmp")) -> None:  # noqa: S108
                 path.unlink()
 
 
-def _stop(child: subprocess.Popen[bytes]) -> None:
-    """Ask first, so the job can stop the engine it started; then kill."""
-    if child.poll() is None:
+def stop(job_id: str, reason: Exception) -> None:
+    """End a job that another thread of this process is running; `run` raises `reason` there."""
+    if (child := _running.get(job_id)) is not None:
+        _reasons[job_id] = reason
+        _end(child)
+
+
+def _end(child: subprocess.Popen[bytes]) -> None:
+    """Ask first, so the job can stop the engine it started; then kill. Windows cannot ask."""
+    if child.poll() is not None:
+        return
+    if sys.platform == "win32":
+        proc.kill_tree(child)
+    else:
         child.terminate()
-        try:
-            child.wait(timeout=_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            child.kill()
-            child.wait()
+    try:
+        child.wait(timeout=_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
+def _stop(child: subprocess.Popen[bytes]) -> None:
+    _end(child)
     for pipe in (child.stdin, child.stdout):
         if pipe is not None:
             with contextlib.suppress(OSError):

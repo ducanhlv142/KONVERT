@@ -39,6 +39,14 @@ Known gaps. Anything we cannot do at high quality is listed here rather than hid
 - **Archives:** RAR and CAB were tried only on the few small samples of the libarchive project (RAR 4 and 5, Unicode names, a protected file), CBR not at all; password-protected archives are refused; links and special files inside are skipped and counted. Results are ZIP or TAR only. RAR files with rare compression methods may not open.
 - **LIT, LRF and Palm books** were tested only on files Calibre wrote itself. Palm books are written by KONVERT itself (the Calibre 7 of Ubuntu fails there) as uncompressed text, and cannot store their full Vietnamese title (31 plain letters).
 
+## KONVERT.bat (one computer)
+
+- **It installs nothing.** Python, Node, the libraries and the conversion programs must be there; the window says what is missing.
+- **No lock and no memory cap on Windows** (see Hardening): jobs have their own process, but a hijacked converter has the rights of the person who started it. Only convert files you would also open yourself.
+- **Ports 3000 and 8000 are fixed.** If another program uses one of them, KONVERT says so and does not start.
+- **Two jobs run at the same time;** more wait. Jobs that were running when the window was closed are shown as failed at the next start.
+- Tried on one Windows 11 machine with Python 3.14 and Node 22+. On macOS and Linux `python -m apps.local` was not tried by hand.
+
 ## Hardening (Phase 7)
 
 - **Jobs and previews are locked in with Landlock, which is not a virtual machine.** A hijacked converter cannot read other users' files, the database or Redis, but it still talks to the same Linux kernel, so a kernel bug could be an exit. UDP is not blocked by Landlock (the worker's network has no internet). `/dev/shm` is shared between jobs, and a job may create sockets in `/tmp` (LibreOffice needs one there; the worker removes old ones) but not read, write or delete files there.

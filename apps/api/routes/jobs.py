@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import zipfile
@@ -10,7 +9,6 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from kombu.exceptions import OperationalError
@@ -32,12 +30,11 @@ from core.db import (
     utcnow,
 )
 from core.errors import ConflictError, KonvertError, NotFoundError, ValidationFailed
-from core.events import channel
+from core.events import follow_job
 from core.pipeline import parse_params
 from core.registry import accepts, get_registry, input_bounds
 from core.storage import LocalStorage, get_storage, new_id
-from worker.celery_app import app as celery_app
-from worker.tasks import run_job
+from worker import queue
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -99,7 +96,7 @@ def create_job(
         db.add(job)
         public = job.to_public()
     try:
-        result = run_job.delay(job_id)
+        task_id = queue.start(job_id)
     except OperationalError as exc:
         with session_scope() as db:
             j = db.get(Job, job_id)
@@ -110,7 +107,7 @@ def create_job(
     with session_scope() as db:
         j = db.get(Job, job_id)
         if j:
-            j.task_id = result.id
+            j.task_id = task_id
             public = j.to_public()
     return public
 
@@ -140,10 +137,7 @@ async def job_events(
         snapshot = _get_owned(db, job_id, owner).to_public()
 
     async def stream() -> AsyncIterator[str]:
-        client = aioredis.from_url(get_settings().redis_url)
-        pubsub = client.pubsub()
-        try:
-            await pubsub.subscribe(channel(job_id))
+        async with follow_job(job_id) as next_event:
             # Re-read after subscribing so an update between snapshot and subscribe is not lost.
             with session_scope() as db:
                 current = _get_owned(db, job_id, owner).to_public()
@@ -152,8 +146,8 @@ async def job_events(
                 return
             idle = 0
             while not await request.is_disconnected():
-                msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
-                if msg is None:
+                data = await next_event(1.0)
+                if data is None:
                     idle += 1
                     if idle % 15 == 0:
                         yield ": keepalive\n\n"
@@ -165,15 +159,9 @@ async def job_events(
                             return
                     continue
                 idle = 0
-                data = msg["data"].decode()
                 yield f"data: {data}\n\n"
                 if json.loads(data)["status"] in TERMINAL_STATES:
                     return
-        except asyncio.CancelledError:
-            raise
-        finally:
-            await pubsub.aclose()
-            await client.aclose()
 
     _ = snapshot
     return StreamingResponse(
@@ -297,7 +285,7 @@ def delete_job(
         )
         job.status, job.outputs, job.updated_at = "cancelled", [], utcnow()
     if was_active and task_id:
-        celery_app.control.revoke(task_id, terminate=True)
+        queue.cancel(job_id, task_id)
     storage.delete("jobs", job_id)
     op = get_registry().get(operation_id)
     if op is not None:
