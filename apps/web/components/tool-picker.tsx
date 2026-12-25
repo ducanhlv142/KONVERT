@@ -4,10 +4,11 @@ import {
   Archive, ArrowRight, BookOpen, Braces, CalendarDays, Captions, ChevronDown, Clapperboard, Combine, Contact, Crop, Droplets, Eraser,
   FileImage, FileLock2, FileOutput, FileSpreadsheet, FileText, FileType2, Film, FlipHorizontal2, Hash, Image as ImageIcon,
   Images, LayoutGrid, type LucideIcon, LockOpen, MapPinOff, Music, Package, Presentation, RotateCw, Ruler, ScanLine,
-  ScanText, Scaling, Scissors, Search, Shapes, Shrink, Stamp, SunMedium, Table2, Type, Wrench, X,
+  ScanText, Scaling, Scissors, Shapes, Shrink, Stamp, SunMedium, Table2, Type, Wrench,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { SearchBox } from "@/components/formats";
 import { Button } from "@/components/ui/button";
 import type { Operation } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -69,27 +70,14 @@ export function ToolPicker({
           <h2 className={cn("font-display font-semibold tracking-tight", small ? "text-xl" : "text-2xl sm:text-3xl")}>{heading}</h2>
           {about && <p className="mt-1 text-muted">{about}</p>}
         </div>
-        <label className={cn("relative block w-full", small ? "sm:w-72" : "sm:w-96")}>
-          <span className="sr-only">{t("search")}</span>
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4.5 -translate-y-1/2 text-muted" aria-hidden />
-          <input
-            data-testid="tool-search"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && searching && found.length) onPick(found[0], query);
-              if (e.key === "Escape") setQuery("");
-            }}
-            placeholder={t(small ? "search" : "searchHint")}
-            className="h-12 w-full rounded-lg border border-line bg-surface pr-10 pl-10.5 text-base transition-shadow outline-none placeholder:text-muted focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button type="button" aria-label={t("clearSearch")} onClick={() => setQuery("")} className="absolute top-1/2 right-1 grid size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-muted hover:text-ink">
-              <X className="size-4" aria-hidden />
-            </button>
-          )}
-        </label>
+        <SearchBox
+          value={query}
+          onChange={setQuery}
+          onEnter={() => searching && found.length > 0 && onPick(found[0], query)}
+          label={t(small ? "search" : "searchHint")}
+          testId="tool-search"
+          className={small ? "sm:w-72" : "sm:w-96"}
+        />
       </div>
 
       {searching && found.length === 0 && (

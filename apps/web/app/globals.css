@@ -91,9 +91,6 @@
   /* Behind pictures, so that transparent parts can be seen as such. */
   .paper { background: conic-gradient(var(--raised) 25%, var(--surface) 0 50%, var(--raised) 0 75%, var(--surface) 0) 0 0 / 20px 20px; }
 
-  .tile { background: linear-gradient(#2a3349 50%, #1a2132 50%); transition: background-color 0.15s, transform 0.15s; }
-  .tile:hover { background: var(--accent); transform: translateY(-2px); }
-
   /* The board. --places is the number of flaps in the row, the sign in the middle included. */
   .board {
     --gap: 3px;

@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /** What the chosen tool wants, when a tool was picked before any file. */
-export type Wanted = { title: string; formats: string[]; clear: () => void };
+export type Wanted = { title: string; formats: string[]; clear: () => void; /** The format the person said they have. */ source: string };
 
 /** Calls `onFiles` for files dropped anywhere on the page or pasted; true while files are above the page. */
 function useDroppedFiles(onFiles: (files: File[]) => void, busy: boolean): boolean {
@@ -126,9 +126,9 @@ export function FileDrop({
             </p>
           )}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Button size="lg" onClick={(e) => (e.stopPropagation(), open())} disabled={busy} className="w-full sm:w-auto sm:px-8">
+            <Button data-choose size="lg" onClick={(e) => (e.stopPropagation(), open())} disabled={busy} className="w-full sm:w-auto sm:px-8">
               <Upload className="size-5" aria-hidden />
-              {t("choose")}
+              {wanted?.source ? t("chooseThis", wanted.source.toUpperCase()) : t("choose")}
             </Button>
             <p className="min-w-48 flex-1 text-sm text-pretty text-muted [@media(pointer:coarse)]:hidden">{t("dropHint")}</p>
           </div>

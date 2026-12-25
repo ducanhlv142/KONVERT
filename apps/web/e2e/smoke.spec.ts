@@ -198,9 +198,13 @@ test("find a tool first, give the file later, see it in the recent results", asy
 test("choose the way on the board, then look at the result", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("route-heic-jpg")).toBeEnabled();
-  await page.getByLabel("From", { exact: true }).selectOption("png");
-  await page.getByLabel("To", { exact: true }).selectOption("webp");
+  await page.getByTestId("ask-from").click();
+  await page.getByTestId("from-png").click();
+  await expect(page.getByRole("heading", { name: "Turn PNG into what?" })).toBeVisible(); // the second question follows
+  await page.getByTestId("into-webp").click();
+  await expect(page.getByTestId("format-dialog")).toBeHidden();
   await expect(page.getByTestId("wanted")).toContainText("Convert image format");
+  await expect(page.getByTestId("board")).toHaveAttribute("data-to", "WEBP");
   await page.getByTestId("file-input").setInputFiles({ name: "ảnh.png", mimeType: "image/png", buffer: PNG });
   await expect(page.getByRole("radio", { name: "WEBP" })).toBeChecked();
   await run(page);
@@ -218,10 +222,56 @@ test("choose the way on the board, then look at the result", async ({ page }) =>
   await expect(page.getByTestId("look")).toContainText("Nguyễn Văn Ấn");
 });
 
+test("every format is in sight, found by the name of its program, and leads to its tools", async ({ page }) => {
+  await page.goto("/");
+  const wall = page.getByTestId("format-wall");
+  await expect(wall.getByRole("button", { name: /^(PDF|DWG AutoCAD|HEIC iPhone|EPUB|ICS Calendar)$/ })).toHaveCount(5);
+  expect(await wall.locator("[data-testid^=have-]").count()).toBeGreaterThan(130);
+
+  // By keyboard: a program, then what it should become.
+  await page.getByTestId("format-search").fill("autocad");
+  await expect(wall.locator("[data-testid^=have-]")).toHaveCount(2);
+  await page.keyboard.press("Enter");
+  const dialog = page.getByTestId("format-dialog");
+  await expect(dialog.getByRole("heading", { level: 2 })).toContainText("DWG");
+  await dialog.getByTestId("into-pdf").focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  const choose = page.getByRole("button", { name: "Choose a DWG file" });
+  await expect(choose).toBeFocused();
+  await expect(choose).toBeInViewport();
+  await expect(page.getByTestId("board")).toHaveAttribute("data-from", "DWG");
+
+  // The search goes first, then the question; another format can be asked for from there.
+  await page.getByTestId("ask-from").click();
+  await expect(page.getByTestId("dialog-search")).toBeFocused();
+  await page.keyboard.type("kindle");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("heading", { level: 2 })).toContainText("AZW3");
+  await dialog.getByRole("button", { name: "Choose another kind of file" }).click();
+  await expect(page.getByTestId("dialog-search")).toBeFocused();
+  await page.keyboard.type("excel");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("dialog-search")).toHaveValue("");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("ask-from")).toBeFocused();
+
+  // Tools that keep the kind of the file are offered there, too.
+  await page.getByTestId("have-pdf").click();
+  await dialog.getByTestId("do-pdf.merge").click();
+  await expect(page.getByTestId("wanted")).toContainText("Merge PDFs");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
 test("press a format to turn the file into it; on a phone everything fits", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /^PDF \d+$/ })).toBeVisible(); // folded groups
+  await expect(page.getByTestId("have-jpg")).toBeHidden(); // folded groups
+  await page.getByRole("button", { name: /^Pictures/ }).click();
+  await expect(page.getByTestId("have-jpg")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^PDF \d+$/ })).toBeVisible();
   await expect(page.getByTestId("tool-pdf.merge")).toBeHidden();
   await page.getByRole("button", { name: /^PDF \d+$/ }).click();
   await expect(page.getByTestId("tool-pdf.merge")).toBeVisible();

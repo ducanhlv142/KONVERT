@@ -7,7 +7,8 @@ import { say } from "@/lib/messages";
 import { choice, term } from "@/lib/terms";
 import { setLine } from "@/lib/letters";
 import { lookOf } from "@/lib/look";
-import { byGroup, choicesFor, fileTypes, isShown, minutesLeft, plain, resultLabel, searchTools, sharedTargets, sources, startFormat, targetFrom, targetsOf, titleParts } from "@/lib/tools";
+import { KINDS, aboutFormat, byKind, kindOf } from "@/lib/formats";
+import { byGroup, choicesFor, fileTypes, findFormats, isShown, minutesLeft, plain, readable, resultLabel, searchTools, sharedTargets, startFormat, targetFrom, targetsOf, titleParts, toolsFor } from "@/lib/tools";
 
 const op = (id: string, title: string, title_vi: string, inputs: string[], outputs: string[], target?: string[]): Operation => ({
   id,
@@ -54,16 +55,47 @@ describe("from one format to another", () => {
     expect(sharedTargets(all, []).size).toBe(0);
   });
 
-  it("names every format once in the menu", () => {
-    const formats = sources(all).flatMap(([, list]) => list);
+  it("names every format once, and the tools that keep the kind of a file", () => {
+    const formats = readable([...all, { ...merge, id: "_debug.echo", group: "debug", inputs: ["zzz"] }]);
     expect(formats).toHaveLength(new Set(formats).size);
-    expect(formats).toContain("dwg");
-    expect(formats).not.toContain("pdf"); // nothing here turns a PDF into something else
+    expect(formats).toEqual(expect.arrayContaining(["dwg", "pdf", "heic"]));
+    expect(formats).not.toContain("zzz");
+    expect(formats.slice(0, 3)).toEqual(["pdf", "docx", "xlsx"]); // as shown, so that Enter takes the first match
+    expect(toolsFor(all, "pdf")).toEqual([merge]);
+    expect(toolsFor(all, "heic").map((o) => o.id)).toEqual(expect.arrayContaining(["image.crop", "image.remove_background"]));
+    expect(toolsFor(all, "heic")).not.toContain(convert);
   });
 
   it("splits long titles", () => {
     expect(titleParts(cutOut, "vi")).toEqual({ name: "Xoá nền ảnh", detail: "AI" });
     expect(titleParts(cutOut, "en")).toEqual({ name: "Remove background", detail: "" });
+  });
+});
+
+describe("formats the way people know them", () => {
+  const known = Object.values(KINDS).flatMap((k) => Object.keys(k.formats));
+
+  it("has each format in one kind only", () => {
+    expect(known).toHaveLength(new Set(known).size);
+    expect(known.length).toBeGreaterThan(130);
+  });
+
+  it("sorts by kind, the usual ones first, and still shows what it does not know", () => {
+    expect(byKind(["tiff", "jpg", "docx", "xyz", "pdf"])).toEqual([["document", ["pdf", "docx"]], ["image", ["jpg", "tiff"]], ["other", ["xyz"]]]);
+    expect(kindOf("xyz")).toBe("other");
+    expect([aboutFormat("dwg", "vi"), aboutFormat("vcf", "vi"), aboutFormat("vcf", "en"), aboutFormat("xyz", "vi")]).toEqual(["AutoCAD", "Danh bạ", "Contacts", ""]);
+  });
+
+  it("finds them by ending, program, device and kind", () => {
+    expect(findFormats(known, "word").slice(0, 2).sort()).toEqual(["doc", "docx"]);
+    expect(findFormats(known, "AutoCAD").sort()).toEqual(["dwg", "dxf"]);
+    expect(findFormats(known, ".doc")[0]).toBe("doc");
+    expect(findFormats(known, "file kindle")).toEqual(expect.arrayContaining(["azw3", "mobi", "azw"]));
+    expect(findFormats(known, "iphone")).toEqual(expect.arrayContaining(["heic", "mov", "vcf"]));
+    expect(findFormats(known, "bản vẽ")).toContain("cdr");
+    expect(findFormats(known, "ảnh")).toContain("jpg");
+    expect(findFormats(known, "")).toEqual(known);
+    expect(findFormats(known, "qwerty")).toEqual([]);
   });
 });
 

@@ -2,9 +2,12 @@
 
 import { Play } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Departures } from "@/components/departures";
 import { Facts } from "@/components/facts";
+import { FormatDialog, type Asking } from "@/components/format-dialog";
+import { FormatWall } from "@/components/formats";
 import { FileDrop } from "@/components/file-drop";
 import { FileList, type Pending } from "@/components/file-list";
 import { Header } from "@/components/header";
@@ -35,7 +38,7 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { say } from "@/lib/messages";
 import { initialPages, type PageItem } from "@/lib/pages";
-import { formatParam, isShown, sharedTargets, startFormat, targetFrom, toolTitle } from "@/lib/tools";
+import { formatParam, isShown, readable, resultLabel, sharedTargets, startFormat, targetFrom, toolTitle } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 
 const ORGANIZE = "pdf.organize";
@@ -46,6 +49,8 @@ export default function Home() {
   const [ops, setOps] = useState<Operation[]>([]);
   const [opId, setOpId] = useState<string | null>(null);
   const [params, setParams] = useState<Params>({});
+  const [source, setSource] = useState(""); // the format a person said they have, before any file
+  const [asking, setAsking] = useState<Asking | null>(null);
   const [pages, setPages] = useState<PageItem[]>([]);
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -78,8 +83,9 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [elsewhere, loadJobs]);
 
-  const choose = useCallback((next: Operation | null, query = "") => {
+  const choose = useCallback((next: Operation | null, query = "", from = "") => {
     setOpId(next?.id ?? null);
+    setSource(from);
     const values = next ? defaultsFor(next.params_schema) : {};
     const [key, target] = next ? [formatParam(next), targetFrom(next, query)] : [null, null];
     setParams(key && target ? { ...values, [key]: target } : values);
@@ -198,9 +204,14 @@ export default function Home() {
   }
 
   /** A tool chosen before any file: the way on is the drop zone at the top. */
-  function chooseFirst(next: Operation, query: string) {
-    choose(next, query);
-    document.getElementById("drop")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function chooseFirst(next: Operation, query: string, from = "") {
+    // At once: a closing dialog gives the focus back to the button that opened it, maybe far below.
+    flushSync(() => {
+      setAsking(null);
+      choose(next, query, from);
+    });
+    document.querySelector<HTMLElement>("#drop button[data-choose]")?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   const hasEncrypted = files.some((f) => f.encrypted);
@@ -211,10 +222,7 @@ export default function Home() {
     ...(hasEncrypted && op && op.id !== "pdf.unlock" ? [t("encrypted")] : []),
   ];
 
-  const numbers = useMemo(() => {
-    const own = ops.filter((o) => o.group !== "debug");
-    return own.length ? `${own.length} ${t("toolCount")} ${new Set(own.flatMap((o) => o.inputs)).size} ${t("formatCount")}` : "";
-  }, [ops, t]);
+  const formats = useMemo(() => readable(ops), [ops]);
   const state = boardState(job);
 
   return (
@@ -232,26 +240,40 @@ export default function Home() {
         ) : !started ? (
           <>
             <div data-theme="dark" className="bg-hall text-ink">
-              <div className="wrap grid grid-cols-[minmax(0,1fr)] items-center gap-x-14 gap-y-10 pt-8 pb-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-16">
+              <div className="wrap grid grid-cols-[minmax(0,1fr)] items-center gap-x-14 gap-y-10 pt-8 pb-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-11">
                 <div className="grid gap-8">
                   <div className="grid gap-4">
                     <h1 className="font-display text-[clamp(2.125rem,4.6vw,3.5rem)] leading-[1.12] font-semibold tracking-tight text-balance">{t("headline")}</h1>
-                    <p className="max-w-lg text-lg text-pretty text-muted">{t("tagline")}</p>
+                    <p className="max-w-lg text-lg text-pretty text-muted">{t("tagline", formats.length || "").replace("  ", " ")}</p>
                   </div>
                   <FileDrop
                     onFiles={onFiles}
                     busy={uploading}
-                    wanted={picked && { title: toolTitle(picked, lang), formats: picked.inputs, clear: () => choose(null) }}
+                    wanted={picked && { title: toolTitle(picked, lang), formats: picked.inputs, clear: () => choose(null), source }}
                   />
                 </div>
-                <Departures ops={ops} picked={picked} params={params} onRoute={(next, from, to) => choose(next, `${from} ${to}`)} />
+                <Departures ops={ops} picked={picked} source={source} params={params} onAsk={(from) => setAsking({ from })} onRoute={(next, from, to) => choose(next, to, from)} />
               </div>
             </div>
-            <div className="wrap grid grid-cols-[minmax(0,1fr)] gap-14 py-12 lg:py-16">
+            <div className="wrap grid grid-cols-[minmax(0,1fr)] gap-14 py-10">
               <History jobs={jobs} ops={ops} onDelete={removeJob} />
-              {ops.length > 0 && <ToolPicker ops={ops} selected={opId} onPick={chooseFirst} heading={t("allTools")} about={numbers} />}
+              {ops.length > 0 && (
+                <>
+                  <FormatWall formats={formats} onPick={(from) => setAsking({ from })} />
+                  <ToolPicker ops={ops} selected={opId} onPick={chooseFirst} heading={t("allTools")} about={`${ops.filter((o) => o.group !== "debug").length} ${t("toolCount")}`} />
+                </>
+              )}
               <Facts />
             </div>
+            <FormatDialog
+              ops={ops}
+              asking={asking}
+              chosen={{ from: source, to: picked && source ? resultLabel(picked, params, [{ extension: source }]).toLowerCase() : "" }}
+              onAsk={setAsking}
+              onRoute={(next, from, to) => chooseFirst(next, to, from)}
+              onTool={(next, from) => chooseFirst(next, "", from)}
+              onClose={() => setAsking(null)}
+            />
           </>
         ) : (
           <>
@@ -296,7 +318,7 @@ export default function Home() {
                   ) : files.length === 0 ? null : applicable.length > 0 ? (
                     <div className="grid animate-rise gap-10">
                       {picked && !uploading && <p className="rounded-lg bg-warn-soft px-4 py-3 text-warn">{t("wrongTool")}</p>}
-                      {targets.size > 0 && <Targets targets={targets} onPick={settle} />}
+                      {targets.size > 0 && <Targets targets={targets} from={extensions[0] ?? ""} onPick={settle} />}
                       <ToolPicker small ops={applicable} selected={opId} onPick={settle} heading={t(targets.size > 0 ? "orTool" : "allTools")} />
                     </div>
                   ) : (

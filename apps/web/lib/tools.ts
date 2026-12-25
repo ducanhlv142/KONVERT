@@ -1,4 +1,5 @@
 import type { FileInfo, Operation, SchemaProp } from "@/lib/api";
+import { KINDS, aboutFormat, byKind, kindOf } from "@/lib/formats";
 import type { Lang } from "@/lib/i18n";
 import { FORMAT_PARAMS } from "@/lib/terms";
 
@@ -178,16 +179,39 @@ export function sharedTargets(ops: Operation[], extensions: string[]): Map<strin
   return new Map([...first].filter(([to, op]) => rest.every((m) => m.get(to)?.id === op.id)));
 }
 
-/** Every format that can go in, by the first group that takes it. */
-export function sources(ops: Operation[]): [string, string[]][] {
-  const seen = new Set<string>();
-  return byGroup(ops)
-    .map(([group, list]): [string, string[]] => {
-      const fresh = [...new Set(list.flatMap((op) => op.inputs))].filter((f) => !seen.has(f) && targetsOf(ops, f).size > 0);
-      fresh.forEach((f) => seen.add(f));
-      return [group, fresh.sort()];
-    })
-    .filter(([, formats]) => formats.length > 0);
+/** Every format that can go in, in the order they are shown. */
+export const readable = (ops: Operation[]): string[] =>
+  byKind(ops.filter((op) => op.group !== "debug").flatMap((op) => op.inputs)).flatMap(([, formats]) => formats);
+
+/** Tools that work on such a file and give the same kind back: merge, compress, crop… */
+export const toolsFor = (ops: Operation[], from: string): Operation[] => {
+  const converts = new Set([...targetsOf(ops, from).values()].map((op) => op.id));
+  return byGroup(ops.filter((op) => op.inputs.includes(from) && !converts.has(op.id))).flatMap(([, list]) => list);
+};
+
+/** Formats that fit every word: "word", "autocad", "iphone", "doc", "ảnh". */
+export function findFormats(formats: string[], query: string): string[] {
+  const words = tokens(query).filter((w) => !FILLER.has(w));
+  const points = (format: string) => {
+    const kind = KINDS[kindOf(format)];
+    const about = plain(`${aboutFormat(format, "vi")} ${aboutFormat(format, "en")}`);
+    const around = plain(`${kind.vi} ${kind.en} ${kind.words}`);
+    let total = 0;
+    for (const word of words) {
+      if (format === word || ALIAS[word]?.includes(format)) total += 4;
+      else if (format.startsWith(word)) total += 3;
+      else if (says(about, word)) total += 2;
+      else if (word.length > 1 && says(around, word)) total += 1;
+      else return 0;
+    }
+    return total;
+  };
+  if (words.length === 0) return formats;
+  return formats
+    .map((format) => ({ format, n: points(format) }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .map((x) => x.format);
 }
 
 /** What the board shows on the right: the format of the result. */

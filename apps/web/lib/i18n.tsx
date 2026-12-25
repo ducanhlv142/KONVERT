@@ -11,9 +11,16 @@ const dict = {
     routes: "Bảng chuyển định dạng",
     popular: "Hay dùng",
     chooseFrom: "Bạn có file gì?",
-    chooseTo: "Cần đổi sang gì?",
-    toolCount: "công cụ, đọc được",
-    formatCount: "định dạng file",
+    turnThis: "Đổi {} sang gì?",
+    kindsOf: "định dạng",
+    backToFrom: "Chọn loại file khác",
+    haveWhy: "KONVERT đọc được {} định dạng. Bấm loại file của bạn để xem đổi được sang gì.",
+    searchFormat: "Tìm: word, autocad, iphone, mp4…",
+    noFormat: "Không có định dạng nào khớp. Hãy thử đuôi file, ví dụ “docx”, hoặc tên phần mềm.",
+    editThis: "Hoặc xử lý file {} mà không đổi loại",
+    noTargets: "File này không đổi sang loại khác được, nhưng dùng được các công cụ dưới đây.",
+    chooseThis: "Chọn file {}",
+    toolCount: "công cụ. Bấm một công cụ rồi chọn file.",
     turnInto: "Đổi sang",
     orTool: "Hoặc làm việc khác",
     seconds: "giây",
@@ -22,7 +29,7 @@ const dict = {
     more: "file nữa trong ZIP",
     skip: "Tới phần chính",
     noOptions: "Công cụ này không cần chọn gì thêm.",
-    tagline: "Ảnh, PDF, Word, Excel, video, bản vẽ, sách điện tử. KONVERT đổi file ngay trên máy chủ này và tự kiểm tra lại kết quả trước khi trả cho bạn.",
+    tagline: "Đọc được {} định dạng: ảnh, PDF, Word, Excel, PowerPoint, video, nhạc, bản vẽ, sách điện tử. Kết quả được tự kiểm tra lại trước khi trả cho bạn.",
     headline: "Đổi mọi file sang định dạng bạn cần",
     choose: "Chọn file",
     addFiles: "Thêm file",
@@ -102,9 +109,16 @@ const dict = {
     routes: "Conversion board",
     popular: "Often used",
     chooseFrom: "What do you have?",
-    chooseTo: "What should it become?",
-    toolCount: "tools that read",
-    formatCount: "file formats",
+    turnThis: "Turn {} into what?",
+    kindsOf: "formats",
+    backToFrom: "Choose another kind of file",
+    haveWhy: "KONVERT reads {} formats. Press the one you have to see what it can become.",
+    searchFormat: "Try: word, autocad, iphone, mp4…",
+    noFormat: "No format matches. Try the ending of the file, such as “docx”, or the name of the program.",
+    editThis: "Or work on {} files without changing their kind",
+    noTargets: "This file cannot become another kind, but these tools work on it.",
+    chooseThis: "Choose a {} file",
+    toolCount: "tools. Press one, then choose the file.",
     turnInto: "Turn it into",
     orTool: "Or do something else",
     seconds: "s",
@@ -113,7 +127,7 @@ const dict = {
     more: "more in the ZIP",
     skip: "Skip to the content",
     noOptions: "Nothing to choose here, this tool just runs.",
-    tagline: "Pictures, PDF, Word, Excel, video, drawings, ebooks. KONVERT converts on this server and checks the result before you get it.",
+    tagline: "Reads {} formats: pictures, PDF, Word, Excel, PowerPoint, video, music, drawings, ebooks. Every result is checked before you get it.",
     headline: "Turn any file into the format you need",
     choose: "Choose files",
     addFiles: "Add files",
@@ -191,8 +205,14 @@ const dict = {
 
 export type Key = keyof (typeof dict)["en"];
 
-type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (k: Key) => string };
-const I18n = createContext<Ctx>({ lang: "en", setLang: () => {}, t: (k) => dict.en[k] });
+type Ctx = {
+  lang: Lang;
+  setLang: (l: Lang) => void;
+  /** `value` takes the place of "{}" in the text. */
+  t: (k: Key, value?: string | number) => string;
+};
+const fill = (text: string, value: string | number = "") => text.replace("{}", String(value));
+const I18n = createContext<Ctx>({ lang: "en", setLang: () => {}, t: (k, value) => fill(dict.en[k], value) });
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>("en");
@@ -207,7 +227,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = l;
     setLangState(l);
   };
-  return <I18n.Provider value={{ lang, setLang, t: (k) => dict[lang][k] }}>{children}</I18n.Provider>;
+  return <I18n.Provider value={{ lang, setLang, t: (k, value) => fill(dict[lang][k], value) }}>{children}</I18n.Provider>;
 }
 
 export const useI18n = () => useContext(I18n);

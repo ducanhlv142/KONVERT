@@ -6,35 +6,36 @@ import { useMemo, useState } from "react";
 import { Board, Lettering, useRound } from "@/components/board";
 import type { Operation } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { groupName, resultLabel, sources, targetsOf, titleParts } from "@/lib/tools";
+import { readable, resultLabel, targetsOf } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 
 type Route = readonly [from: string, to: string];
 
-const POPULAR: Route[] = [
-  ["heic", "jpg"], ["docx", "pdf"], ["pdf", "docx"], ["dwg", "pdf"], ["mp4", "mp3"], ["vcf", "xlsx"],
+export const POPULAR: Route[] = [
+  ["docx", "pdf"], ["pdf", "docx"], ["heic", "jpg"], ["mp4", "mp3"], ["dwg", "pdf"], ["vcf", "xlsx"],
 ];
 
-/** A word of the board as a menu: the list of the system lies over it, so it works with keys and on phones. */
-function Menu({ label, value, hint, onChange, children }: { label: string; value: string; hint: string; onChange: (format: string) => void; children: React.ReactNode }) {
+/** A word of the board as a button; above it, how many formats wait behind it. */
+function Ask({ label, value, count, onClick, testId }: { label: string; value: string; count: number; onClick: () => void; testId: string }) {
+  const { t } = useI18n();
   return (
-    <label className="absolute inset-x-0 -top-8 bottom-0 cursor-pointer rounded-md outline-offset-4 has-focus-visible:outline-2 has-focus-visible:outline-(--accent-ink)">
-      <span className="flex h-6 items-center gap-1 text-sm text-muted">
-        {label}
-        <ChevronDown className="size-4" aria-hidden />
+    <button
+      type="button"
+      data-testid={testId}
+      aria-haspopup="dialog"
+      aria-label={`${label}: ${value.toUpperCase()}${count > 0 ? `, ${count} ${t("kindsOf")}` : ""}`}
+      onClick={onClick}
+      className="absolute -inset-x-1 -top-11 -bottom-1 flex cursor-pointer flex-col rounded-lg border border-transparent text-left transition-colors hover:border-accent-ink"
+    >
+      <span className="flex h-10 w-full items-center justify-between gap-2 px-1 text-sm">
+        <span className="font-semibold">{label}</span>
+        <span className="flex items-center gap-1 text-accent-ink">
+          {count > 0 && count}
+          <span className="hidden @md:inline">{t("kindsOf")}</span>
+          <ChevronDown className="size-4.5" aria-hidden />
+        </span>
       </span>
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 size-full cursor-pointer appearance-none bg-surface text-base text-ink opacity-0"
-      >
-        <option value="" disabled>
-          {hint}
-        </option>
-        {children}
-      </select>
-    </label>
+    </button>
   );
 }
 
@@ -42,16 +43,20 @@ function Menu({ label, value, hint, onChange, children }: { label: string; value
 export function Departures({
   ops,
   picked,
+  source,
   params,
+  onAsk,
   onRoute,
 }: {
   ops: Operation[];
   picked: Operation | null;
+  /** The format the person said they have, "" = not said yet. */
+  source: string;
   params: Record<string, unknown>;
+  onAsk: (from: string) => void;
   onRoute: (op: Operation, from: string, to: string) => void;
 }) {
-  const { t, lang } = useI18n();
-  const [mine, setMine] = useState("");
+  const { t } = useI18n();
   const [pointed, setPointed] = useState<number | null>(null);
   const [held, setHeld] = useState(false);
 
@@ -59,22 +64,11 @@ export function Departures({
     () => POPULAR.map((route) => ({ route, op: targetsOf(ops, route[0]).get(route[1]) })).filter(({ op }) => op || ops.length === 0),
     [ops],
   );
-  const groups = useMemo(() => sources(ops), [ops]);
   const next = useRound(rows.length, held || picked !== null);
   const row = pointed ?? next;
-  const own = picked ? (picked.inputs.includes(mine) ? mine : (picked.inputs[0] ?? "")) : "";
+  const own = picked ? source || (picked.inputs[0] ?? "") : "";
   const [from, to] = picked ? [own || t("files"), resultLabel(picked, params, own ? [{ extension: own }] : [])] : (rows[row]?.route ?? POPULAR[0]);
-  const targets = useMemo(() => targetsOf(ops, own || from), [ops, own, from]);
-
-  function go(start: string, wanted?: string) {
-    const ways = targetsOf(ops, start);
-    const usual = POPULAR.find(([f]) => f === start)?.[1] ?? "";
-    const end = wanted ?? (ways.has(usual) ? usual : [...ways.keys()][0]);
-    const op = ways.get(end);
-    if (!op) return;
-    setMine(start);
-    onRoute(op, start, end);
-  }
+  const start = own || from;
 
   return (
     <section
@@ -85,43 +79,23 @@ export function Departures({
       onBlur={() => (setHeld(false), setPointed(null))}
       className="min-w-0 rounded-2xl border border-line bg-[#04060a] p-4 sm:p-6"
     >
-      <div className="@container pt-8">
+      <div className="@container pt-10">
         <Board
           from={from.toUpperCase()}
           to={to.toUpperCase()}
           cells={4}
           className="[--flap-max:4.25rem]"
-          overFrom={
-            <Menu label={t("from")} value={own} hint={t("chooseFrom")} onChange={(f) => go(f)}>
-              {groups.map(([group, formats]) => (
-                <optgroup key={group} label={groupName(group, lang)}>
-                  {formats.map((f) => (
-                    <option key={f} value={f}>
-                      {f.toUpperCase()}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Menu>
-          }
-          overTo={
-            <Menu label={t("to")} value={picked && targets.has(to.toLowerCase()) ? to.toLowerCase() : ""} hint={t("chooseTo")} onChange={(f) => go(own || from, f)}>
-              {[...targets.keys()].map((f) => (
-                <option key={f} value={f}>
-                  {f.toUpperCase()}
-                </option>
-              ))}
-            </Menu>
-          }
+          overFrom={<Ask label={t("from")} value={from} count={useMemo(() => readable(ops).length, [ops])} onClick={() => onAsk("")} testId="ask-from" />}
+          overTo={<Ask label={t("to")} value={to} count={useMemo(() => targetsOf(ops, start).size, [ops, start])} onClick={() => onAsk(start)} testId="ask-to" />}
         />
       </div>
 
-      <ul className="mt-6 border-t border-line" aria-label={t("popular")}>
+      <h2 className="mt-7 border-t border-line pt-4 text-sm text-muted">{t("popular")}</h2>
+      <ul className="mt-2 grid grid-cols-2 gap-2" aria-label={t("popular")}>
         {rows.map(({ route: [f, g], op }, i) => {
           const current = picked ? own === f && to.toLowerCase() === g : row === i;
-          const title = op ? titleParts(op, lang).name : "";
           return (
-            <li key={f + g} className="border-b border-line/70 last:border-b-0">
+            <li key={f + g}>
               <button
                 type="button"
                 data-testid={`route-${f}-${g}`}
@@ -130,21 +104,15 @@ export function Departures({
                 aria-label={`${f.toUpperCase()} ${t("to").toLowerCase()} ${g.toUpperCase()}`}
                 onPointerEnter={() => setPointed(i)}
                 onFocus={() => setPointed(i)}
-                onClick={() => go(f, g)}
+                onClick={() => op && onRoute(op, f, g)}
                 className={cn(
-                  "group flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-2 text-left transition-colors sm:gap-4",
-                  current ? "text-ink" : "text-muted hover:text-ink",
+                  "flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border sm:gap-4 transition-colors",
+                  current ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink",
                 )}
               >
-                <span aria-hidden className={cn("size-2 shrink-0 rounded-[2px] transition-colors", current ? "bg-accent" : "bg-line")} />
-                <span className="w-14 shrink-0">
-                  <Lettering text={f.toUpperCase()} />
-                </span>
-                <Lettering text=">" className="h-3 text-muted" />
-                <span className="w-14 shrink-0">
-                  <Lettering text={g.toUpperCase()} />
-                </span>
-                <span className="hidden min-w-0 flex-1 truncate text-right text-sm text-muted sm:block">{title}</span>
+                <Lettering text={f.toUpperCase()} />
+                <Lettering text=">" className="h-3 text-accent-ink" />
+                <Lettering text={g.toUpperCase()} />
               </button>
             </li>
           );

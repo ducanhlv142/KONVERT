@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0 — Every format in sight, and a double click to start
+
+- **What do you have?** All 139 formats are on the first page now, in groups people know (PDF and Word, Excel, pictures, video, music, drawings, ebooks…) and with the program or device they come from: DWG AutoCAD, HEIC iPhone, AZW3 Kindle. The search finds them by these names, too.
+- **Two questions instead of a long list:** press a format, or “From” and “To” on the board, and a window asks what it should become. It also offers the tools that keep the kind of the file, such as merging and compressing. This replaces the drop-down list of the browser, which hid most formats and listed JPG and PNG under “PDF”.
+- After a file is given, the formats it can become are in the same groups.
+- **`KONVERT.bat`** starts everything on Windows with a double click, without Docker and Redis, and opens the browser. Closing the window stops everything. `python -m apps.local` does the same elsewhere.
+- Cancelling a job on Windows also ends the program that was converting.
+
 ## 0.15.0 — A new page, and more formats
 
 **The web page was designed anew** around one idea: a departures board that says what becomes what.
