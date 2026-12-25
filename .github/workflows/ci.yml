@@ -131,9 +131,10 @@ jobs:
       - name: The sandbox works in the containers, and the engines and previews work inside it
         run: |
           docker compose exec -T worker sh -c 'cat > /tmp/sample.dwg' < /home/runner/libredwg/samples/sample_2018.dwg
+          docker compose exec -T worker sh -c 'cat > /tmp/samples.zip' < tests/samples/drawings-and-office.zip
           docker compose exec -T worker python -m core.sandbox
           docker compose exec -T api python -m core.sandbox
-          { docker compose exec -T worker python - /tmp/sample.dwg < docker/smoke-engines.py &&
+          { docker compose exec -T worker python - /tmp/sample.dwg /tmp/samples.zip < docker/smoke-engines.py &&
             docker compose exec -T api python - < docker/smoke-preview.py; } > smoke.log 2>&1 || {
             echo "::error::$(tail -15 smoke.log | cut -c1-300 | tr '\n' '|')"
             exit 1

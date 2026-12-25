@@ -1,12 +1,13 @@
 """Run inside the worker container: the engines must work while locked in (see core/isolation.py).
 
-The DWG file is given by its path. Not covered: background removal, which needs the model files.
+The DWG file and the archive of tests/samples are given by their paths. Not covered: background removal, which needs the model files.
 """
 
 import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 import docx
@@ -89,5 +90,13 @@ subprocess.run(  # noqa: S603
     check=True,
 )
 job("archive.convert", root / "a.7z", {"target": "zip"})
+# Debian splits LibreOffice into packages: these show that the import filters are in the image.
+zipfile.ZipFile(sys.argv[2]).extractall(root / "samples")
+for name in ("corel.cdr", "visio.vsd", "publisher.pub", "pagemaker.pmd"):
+    sheet = pymupdf.open(job("drawing.convert", root / "samples" / name, {"target": "pdf"}))[0]
+    assert sheet.get_text().strip() or len(sheet.get_drawings()) > 1, name
+for name in ("apple 2013.pages", "apple 2013.numbers", "apple 2018.key", "letter.wpd"):
+    sheet = pymupdf.open(job("office.to_pdf", root / "samples" / name, {}))[0]
+    assert sheet.get_text().strip(), name
 shutil.rmtree(root)
 sys.exit(0)
