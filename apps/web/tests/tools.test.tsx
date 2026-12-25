@@ -5,7 +5,9 @@ import { Board, spread } from "@/components/board";
 import type { Operation } from "@/lib/api";
 import { say } from "@/lib/messages";
 import { choice, term } from "@/lib/terms";
-import { byGroup, choicesFor, fileTypes, isShown, minutesLeft, plain, resultLabel, searchTools, startFormat, targetFrom } from "@/lib/tools";
+import { setLine } from "@/lib/letters";
+import { lookOf } from "@/lib/look";
+import { byGroup, choicesFor, fileTypes, isShown, minutesLeft, plain, resultLabel, searchTools, sharedTargets, sources, startFormat, targetFrom, targetsOf, titleParts } from "@/lib/tools";
 
 const op = (id: string, title: string, title_vi: string, inputs: string[], outputs: string[], target?: string[]): Operation => ({
   id,
@@ -29,6 +31,52 @@ const office = op("office.to_pdf", "Office to PDF", "Office sang PDF", ["docx", 
 const cad = op("cad.dxf_convert", "CAD: DWG or DXF to PDF", "CAD: DWG hoặc DXF sang PDF", ["dwg", "dxf"], ["pdf", "png"], ["pdf", "png"]);
 const ops = [cad, crop, convert, merge, office];
 const ids = (query: string) => searchTools(ops, query).map((o) => o.id);
+
+describe("from one format to another", () => {
+  const toPdf = op("image.to_pdf", "Images to PDF", "Ảnh sang PDF", IMAGE, ["pdf"]);
+  const read = op("ocr.images_to_pdf", "OCR to PDF", "OCR sang PDF", IMAGE, ["pdf"]);
+  const cutOut = op("image.remove_background", "Remove background", "Xoá nền ảnh (AI)", IMAGE, ["png", "webp"]);
+  const all = [read, cutOut, ...ops, toPdf];
+
+  it("lists what a file can become, each with the tool made for it", () => {
+    const targets = targetsOf(all, "heic");
+    expect([...targets.keys()]).toEqual(["pdf", "jpg", "png", "webp"]);
+    expect(targets.get("pdf")).toBe(toPdf); // not text recognition, which is for scans
+    expect(targets.get("png")).toBe(convert); // not the tool that also happens to write PNG
+    expect([...targetsOf(all, "pdf").keys()]).toEqual([]); // merging gives back the same
+    expect([...targetsOf(all, "png").keys()]).not.toContain("png");
+    expect([...targetsOf(all, "qwerty").keys()]).toEqual([]);
+  });
+
+  it("offers for several files only what all of them can become together", () => {
+    expect([...sharedTargets(all, ["png", "heic"]).keys()]).toEqual(["pdf", "jpg", "webp"]);
+    expect([...sharedTargets(all, ["png", "docx"]).keys()]).toEqual([]); // both to PDF, but not with one tool
+    expect(sharedTargets(all, []).size).toBe(0);
+  });
+
+  it("names every format once in the menu", () => {
+    const formats = sources(all).flatMap(([, list]) => list);
+    expect(formats).toHaveLength(new Set(formats).size);
+    expect(formats).toContain("dwg");
+    expect(formats).not.toContain("pdf"); // nothing here turns a PDF into something else
+  });
+
+  it("splits long titles", () => {
+    expect(titleParts(cutOut, "vi")).toEqual({ name: "Xoá nền ảnh", detail: "AI" });
+    expect(titleParts(cutOut, "en")).toEqual({ name: "Remove background", detail: "" });
+  });
+});
+
+describe("looking at a result", () => {
+  it("goes by the ending of the name", () => {
+    expect(["a.PDF", "b/c.docx", "Danh bạ.csv", "x.webm", "x.flac", "no-ending"].map(lookOf)).toEqual(["picture", null, "text", "video", "sound", null]);
+  });
+
+  it("sets narrow letters closer", () => {
+    expect(setLine("HEIC").width).toBeLessThan(setLine("DOCX").width);
+    expect(setLine("").width).toBe(0);
+  });
+});
 
 describe("finding a tool", () => {
   it("ignores accents and capital letters", () => {
@@ -99,7 +147,11 @@ describe("what is shown", () => {
     expect(spread("TAR.GZ", 5)).toBe("TAR.GZ");
     render(<Board from="HEIC" to="JPG" state="done" />);
     expect(screen.getByTestId("board")).toHaveAttribute("data-state", "done");
-    expect(screen.getByTestId("board").textContent?.replace(/\s/g, "")).toBe("HEICJPG");
+    expect(screen.getByTestId("board")).toHaveAttribute("data-from", "HEIC");
+    expect(screen.getByTestId("board")).toHaveAttribute("data-to", "JPG");
+    // Every place draws a letter that the lettering knows; only the empty ones are blank.
+    const drawn = [...screen.getByTestId("board").querySelectorAll("path.letter")].map((p) => p.getAttribute("d"));
+    expect(drawn.filter(Boolean)).toHaveLength(2 * "HEICJPG".length);
   });
 
   it("translates options and falls back to the original", () => {

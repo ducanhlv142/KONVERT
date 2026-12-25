@@ -175,7 +175,19 @@ export function watchJob(id: string, onUpdate: (job: Job) => void, onLost: () =>
   return () => es.close();
 }
 
-export const downloadUrl = (id: string) => `/api/jobs/${id}/download`;
+export type Output = { name: string; size: number };
+
+export async function listOutputs(jobId: string): Promise<Output[]> {
+  return json(await fetch(`/api/jobs/${jobId}/outputs`));
+}
+
+/** All results of a job, or one of them. */
+export const downloadUrl = (id: string, name?: string) =>
+  `/api/jobs/${id}/download${name === undefined ? "" : `?name=${encodeURIComponent(name)}`}`;
+
+/** A picture of a result, the start of its text, or the sound or film itself. */
+export const resultUrl = (id: string, name: string, width = 1000) =>
+  `/api/jobs/${id}/preview?name=${encodeURIComponent(name)}&w=${width}`;
 
 export const thumbUrl = (fileId: string, page: number, width = 160) =>
   `/api/files/${fileId}/pages/${page}/thumb?w=${width}`;

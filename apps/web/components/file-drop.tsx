@@ -1,9 +1,8 @@
 "use client";
 
-import { FolderOpen, Plus, X } from "lucide-react";
+import { Plus, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { DemoBoard } from "@/components/board";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -11,20 +10,8 @@ import { cn } from "@/lib/utils";
 /** What the chosen tool wants, when a tool was picked before any file. */
 export type Wanted = { title: string; formats: string[]; clear: () => void };
 
-/** Takes files from a click, from the clipboard, and dropped anywhere on the page. */
-export function FileDrop({
-  onFiles,
-  busy,
-  small = false,
-  wanted = null,
-}: {
-  onFiles: (files: File[]) => void;
-  busy: boolean;
-  small?: boolean;
-  wanted?: Wanted | null;
-}) {
-  const { t } = useI18n();
-  const inputRef = useRef<HTMLInputElement>(null);
+/** Calls `onFiles` for files dropped anywhere on the page or pasted; true while files are above the page. */
+function useDroppedFiles(onFiles: (files: File[]) => void, busy: boolean): boolean {
   const [over, setOver] = useState(false);
   const latest = useRef({ onFiles, busy });
   useEffect(() => {
@@ -75,63 +62,75 @@ export function FileDrop({
       window.removeEventListener("paste", paste);
     };
   }, []);
+  return over;
+}
 
+/** Takes files from a click, from the clipboard, and dropped anywhere on the page. */
+export function FileDrop({
+  onFiles,
+  busy,
+  small = false,
+  wanted = null,
+}: {
+  onFiles: (files: File[]) => void;
+  busy: boolean;
+  small?: boolean;
+  wanted?: Wanted | null;
+}) {
+  const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const over = useDroppedFiles(onFiles, busy);
   const open = () => inputRef.current?.click();
 
   return (
-    <div
-      id="drop"
-      onClick={open}
-      className={cn(
-        "group relative cursor-pointer scroll-mt-20 rounded-3xl bg-surface text-center shadow-(--shadow) transition-transform duration-300",
-        small ? "px-4 py-5" : "px-4 py-10 sm:px-10 sm:py-14",
-        over && "scale-[1.015]",
-        busy && "cursor-progress",
+    <div id="drop" className="scroll-mt-24">
+      {over && (
+        <div data-theme="dark" className="fixed inset-0 z-40 grid place-items-center bg-hall/90 p-4 text-ink">
+          <div className="grid size-full place-items-center rounded-2xl border-2 border-dashed border-accent">
+            <p className="flex animate-pop items-center gap-4 font-display text-3xl font-semibold sm:text-5xl">
+              <Upload className="size-8 text-accent-ink sm:size-12" aria-hidden />
+              {t("dropNow")}
+            </p>
+          </div>
+        </div>
       )}
-    >
-      <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
-        <rect
-          x="1"
-          y="1"
-          rx="23"
-          className={cn(
-            "h-[calc(100%-2px)] w-[calc(100%-2px)] fill-none stroke-2 transition-colors [stroke-dasharray:8_6]",
-            over || busy ? "animate-march stroke-accent" : "stroke-line group-hover:stroke-accent",
-          )}
-        />
-      </svg>
 
       {small ? (
-        <p className="flex items-center justify-center gap-2 text-sm font-medium">
-          <Plus className="size-4 text-accent-ink" aria-hidden />
-          <button type="button" className="cursor-pointer rounded" onClick={(e) => (e.stopPropagation(), open())}>
-            {over ? t("dropNow") : t("addFiles")}
-          </button>
-        </p>
+        <Button variant="outline" onClick={open} disabled={busy} className="h-11 w-full border-dashed">
+          <Plus className="size-4" aria-hidden />
+          {t("addFiles")}
+        </Button>
       ) : (
-        <div className="grid justify-items-center gap-6">
-          <DemoBoard />
-          <div className="grid gap-3">
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-5xl">{t("headline")}</h1>
-            <p className="mx-auto max-w-xl text-pretty text-muted">{t("tagline")}</p>
-          </div>
+        <div
+          onClick={open}
+          className={cn(
+            "grid cursor-pointer gap-4 rounded-xl border-2 border-dashed border-line p-5 transition-colors hover:border-accent sm:p-6",
+            wanted && "border-accent",
+            busy && "cursor-progress",
+          )}
+        >
           {wanted && (
-            <p className="flex max-w-full animate-pop items-center gap-2 rounded-full bg-accent-soft py-1 pr-1 pl-4 text-sm text-accent-ink" data-testid="wanted">
-              <span className="truncate">
-                <strong className="font-semibold">{wanted.title}</strong>
-                {wanted.formats.length > 0 && ` · ${wanted.formats.slice(0, 5).join(", ").toUpperCase()}${wanted.formats.length > 5 ? "…" : ""}`}
+            <p className="flex animate-rise items-center gap-3 text-sm" data-testid="wanted">
+              <span className="min-w-0 flex-1">
+                <strong className="block font-semibold">{wanted.title}</strong>
+                {wanted.formats.length > 0 && (
+                  <span className="block truncate text-muted">
+                    {wanted.formats.slice(0, 6).join(", ").toUpperCase()}
+                    {wanted.formats.length > 6 && "…"}
+                  </span>
+                )}
               </span>
-              <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-full" aria-label={t("clearTool")} onClick={(e) => (e.stopPropagation(), wanted.clear())}>
+              <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("clearTool")} title={t("clearTool")} onClick={(e) => (e.stopPropagation(), wanted.clear())}>
                 <X className="size-4" aria-hidden />
               </Button>
             </p>
           )}
-          <div className="grid justify-items-center gap-2">
-            <Button size="lg" onClick={(e) => (e.stopPropagation(), open())} disabled={busy}>
-              <FolderOpen className="size-5" aria-hidden />
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <Button size="lg" onClick={(e) => (e.stopPropagation(), open())} disabled={busy} className="w-full sm:w-auto sm:px-8">
+              <Upload className="size-5" aria-hidden />
               {t("choose")}
             </Button>
-            <p className="text-sm text-muted">{over ? t("dropNow") : t("dropHint")}</p>
+            <p className="min-w-48 flex-1 text-sm text-pretty text-muted [@media(pointer:coarse)]:hidden">{t("dropHint")}</p>
           </div>
         </div>
       )}
@@ -141,7 +140,6 @@ export function FileDrop({
         type="file"
         multiple
         hidden
-        onClick={(e) => e.stopPropagation()}
         onChange={(e) => {
           onFiles(Array.from(e.target.files ?? []));
           e.target.value = "";

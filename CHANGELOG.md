@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.15.0 — A new page, and more formats
+
+**The web page was designed anew** around one idea: a departures board that says what becomes what.
+
+- **Start page:** the board is a control now. Choose “From” and “To” right on it, or one of six popular routes below it. Next to it is the place for the file.
+- **After a file is given,** the formats it can become are buttons; one press picks the right tool. Several files show only what all of them can become together.
+- **The board stays above the work:** the flaps turn while a file is converted and stop at the result, with a tick or a cross, the time and the report below.
+- **The result can be looked at before it is downloaded:** pictures, the first page of a PDF, text, video and sound. With several results each one is shown and can be downloaded by itself; before there was only the ZIP. Compressing shows how much smaller the file became.
+- **All tools** are a compact index in up to three columns that folds into groups on a phone. Black, white and KUVKO violet replace the colour of every group.
+- New sign-in page; files dropped anywhere are welcomed by the whole window; keyboard and screen readers can skip to the content.
+
+New formats:
+
+- **Contacts** (`contacts.convert`): VCF ↔ Excel and CSV, for iPhone, Android, Outlook and Google Contacts. Vietnamese names are split and joined in the right order, and the 0 that Excel removes from phone numbers is put back.
+- **Calendars** (`contacts.calendar`): ICS ↔ Excel and CSV, with time zones, repeated events and guests.
+- **Drawings** (`drawing.convert`): CorelDRAW (CDR, CMX), Visio (VSD, VSDX), Publisher, PageMaker, OpenDocument drawings, WPG, EMF, WMF, XPS and SVG → PDF, SVG, PNG, JPG, WebP, TIFF.
+- **Office** tools also read Pages, Numbers, Keynote, WordPerfect and the flat XML files of LibreOffice. When a Pages, Numbers or Keynote file carries the PDF that Apple's program made, exactly that one is given.
+
+Fixed:
+
+- SVG files without a size, or with one in millimetres, came out in the wrong size.
+- Office files with a password say so, instead of “damaged”.
+- A file that LibreOffice opens with the wrong program (a table read as plain text, for example) is refused instead of giving a strange PDF.
+- “Office to PDF” warns when the words of the original could not be read for the comparison, which happens with damaged files that LibreOffice repairs on its own.
+
 ## 0.14.1 — Every tool works as it opens
 
 Every tool was run once with the options the page starts with. What did not give a result, or offered something that could not work, was changed:

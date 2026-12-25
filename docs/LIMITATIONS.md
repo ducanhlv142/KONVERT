@@ -2,11 +2,24 @@
 
 Known gaps. Anything we cannot do at high quality is listed here rather than hidden.
 
-## Web page (0.14)
+## Web page (0.15)
 
-- Checked in Chrome and in the browser of the desktop app, in both languages and themes, on wide and phone-sized windows. Firefox, Safari, real phones and screen readers have not been tried.
+- Checked in Chrome only, in both languages and themes, on wide, tablet-sized and phone-sized windows. Firefox, Safari, real phones and screen readers have not been tried.
+- **Looking at a result:** PDFs show their first page, texts their first 6 KB. Word, Excel, PowerPoint, ebooks, fonts and archives cannot be shown, and neither can AVI, MKV, WMV, AC3 and other media that browsers do not play. Pictures come smaller than they are, so judge sharpness in the downloaded file.
+- **Pictures of files and results take one to three seconds** the first time (longer on a busy machine), because each one is drawn by a process of its own.
 - **Vietnamese messages:** the sentence is translated, but technical details inside it (names of drawing elements, a reason in brackets) stay as the server or the engine words them.
 - The list of recent results shows the newest 50 jobs.
+
+## Drawings, Apple files, contacts, calendars (0.15)
+
+- **Tried on few files.** One or two samples of each program, from the test files of LibreOffice and Apache Tika, plus files written by the tests. No real customer file of CorelDRAW, Visio or Publisher has been tried.
+- **Drawings are read by LibreOffice's import filters,** which know the formats from study, not from the makers. Gradients, effects, lenses and newer features can look different or be missing. Only Visio 2013 and later and OpenDocument drawings have their words compared with the original; for the others the report says only how many pages there are and whether they are empty. **Always look at the result.**
+- **Fonts that the server lacks are replaced,** which moves text. CorelDRAW files with old Vietnamese fonts (VNI, TCVN3) show wrong letters: convert the text to curves in CorelDRAW first.
+- **Not offered:** Adobe Illustrator, InDesign, EPS, Sketch, Figma and Affinity files, and writing any of the formats above except SVG and PDF. (An AI file saved with “PDF compatible”, the default, is taken as the PDF that it contains.)
+- **Pages, Numbers and Keynote** are read, never written. Charts are lost (the report counts them). Without a PDF inside, the layout is LibreOffice's and differs from Apple's; some old Pages files work only through that PDF.
+- **Damaged Office files:** LibreOffice repairs what it can without telling. The report warns when the words of a DOCX, XLSX or PPTX could not be read for the comparison; for older formats nothing is compared.
+- **Contacts:** photos are left out when turning VCF into a table (the report counts them), as are fields that have no column. Splitting a Vietnamese name into family, middle and given name follows the usual order and can be wrong for foreign names.
+- **Calendars:** reminders are left out (the report counts them); guests without an e-mail address and fields that have no column are left out and named. A repeated event is one row with its rule, not one row per date. Time zones that are not known keep their times as written.
 
 ## More formats (0.13)
 

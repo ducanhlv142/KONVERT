@@ -2,30 +2,35 @@ import type { FileInfo, Operation, SchemaProp } from "@/lib/api";
 import type { Lang } from "@/lib/i18n";
 import { FORMAT_PARAMS } from "@/lib/terms";
 
-type Group = { vi: string; en: string; hue: string; words: string };
+type Group = { vi: string; en: string; words: string };
 
-/** Order, names and colours of the tool groups. An unknown group (a new plugin) still shows up. */
+/** Order and names of the tool groups. An unknown group (a new plugin) still shows up. */
 export const GROUPS: Record<string, Group> = {
-  pdf: { vi: "PDF", en: "PDF", hue: "#e5484d", words: "acrobat" },
-  office: { vi: "Word, Excel, PowerPoint", en: "Word, Excel, PowerPoint", hue: "#3b7bf6", words: "office van phong" },
-  image: { vi: "Hình ảnh", en: "Images", hue: "#0fa3a3", words: "anh hinh photo picture" },
-  media: { vi: "Video và âm thanh", en: "Video and audio", hue: "#e0418a", words: "phim nhac tieng music movie sound" },
-  ocr: { vi: "Nhận dạng chữ (OCR)", en: "Text recognition (OCR)", hue: "#d97706", words: "scan quet" },
-  markup: { vi: "Markdown, LaTeX, web", en: "Markdown, LaTeX, web", hue: "#64748b", words: "van ban code wiki" },
-  data: { vi: "Dữ liệu", en: "Data", hue: "#2f9e5b", words: "bang table du lieu" },
-  ebook: { vi: "Sách điện tử", en: "Ebooks", hue: "#9a5bd6", words: "kindle truyen sach" },
-  cad: { vi: "Bản vẽ CAD", en: "CAD drawings", hue: "#1b8fd1", words: "autocad ban ve" },
-  drawing: { vi: "Bản vẽ thiết kế", en: "Drawings and layouts", hue: "#0d9f7a", words: "corel coreldraw visio publisher pagemaker xps svg emf wmf thiet ke in an" },
-  contacts: { vi: "Danh bạ và lịch", en: "Contacts and calendar", hue: "#4f6ef2", words: "dien thoai so sim iphone android outlook google lich hen su kien phone address book" },
-  subtitle: { vi: "Phụ đề", en: "Subtitles", hue: "#ef6c1a", words: "phim sub" },
-  font: { vi: "Phông chữ", en: "Fonts", hue: "#a8794f", words: "font chu" },
-  archive: { vi: "File nén", en: "Archives", hue: "#c08a00", words: "nen giai nen winrar zip compress" },
+  pdf: { vi: "PDF", en: "PDF", words: "acrobat" },
+  office: { vi: "Word, Excel, PowerPoint", en: "Word, Excel, PowerPoint", words: "office van phong" },
+  image: { vi: "Hình ảnh", en: "Images", words: "anh hinh photo picture" },
+  media: { vi: "Video và âm thanh", en: "Video and audio", words: "phim nhac tieng music movie sound" },
+  ocr: { vi: "Nhận dạng chữ (OCR)", en: "Text recognition (OCR)", words: "scan quet" },
+  markup: { vi: "Markdown, LaTeX, web", en: "Markdown, LaTeX, web", words: "van ban code wiki" },
+  data: { vi: "Dữ liệu", en: "Data", words: "bang table du lieu" },
+  ebook: { vi: "Sách điện tử", en: "Ebooks", words: "kindle truyen sach" },
+  cad: { vi: "Bản vẽ CAD", en: "CAD drawings", words: "autocad ban ve" },
+  drawing: { vi: "Bản vẽ thiết kế", en: "Drawings and layouts", words: "corel coreldraw visio publisher pagemaker xps svg emf wmf thiet ke in an" },
+  contacts: { vi: "Danh bạ và lịch", en: "Contacts and calendar", words: "dien thoai so sim iphone android outlook google lich hen su kien phone address book" },
+  subtitle: { vi: "Phụ đề", en: "Subtitles", words: "phim sub" },
+  font: { vi: "Phông chữ", en: "Fonts", words: "font chu" },
+  archive: { vi: "File nén", en: "Archives", words: "nen giai nen winrar zip compress" },
 };
 const ORDER = Object.keys(GROUPS);
 
 export const groupName = (group: string, lang: Lang) => GROUPS[group]?.[lang] ?? group;
-export const groupHue = (group: string) => GROUPS[group]?.hue ?? "#7357ff";
 export const toolTitle = (op: Operation, lang: Lang) => (lang === "vi" ? op.title_vi : op.title);
+
+/** "Convert drawings (Visio, XPS…)" in two parts, so that a list stays easy to read. */
+export function titleParts(op: Operation, lang: Lang): { name: string; detail: string } {
+  const [, name, detail] = /^(.+?) \((.+)\)$/.exec(toolTitle(op, lang)) ?? [];
+  return name ? { name, detail } : { name: toolTitle(op, lang), detail: "" };
+}
 
 /** Tools by group, in the order of GROUPS. */
 export function byGroup(ops: Operation[]): [string, Operation[]][] {
@@ -44,7 +49,8 @@ const ALIAS: Record<string, string[]> = {
   word: ["docx", "doc"], excel: ["xlsx", "xls"], powerpoint: ["pptx", "ppt"], jpeg: ["jpg"], iphone: ["heic"],
   markdown: ["md"], latex: ["tex"], notebook: ["ipynb"], autocad: ["dwg", "dxf"], kindle: ["azw3", "mobi"],
   tif: ["tiff"], photoshop: ["psd"], "7zip": ["7z"], winrar: ["rar"], htm: ["html"], jupyter: ["ipynb"],
-  vcard: ["vcf"], ical: ["ics"],
+  vcard: ["vcf"], ical: ["ics"], corel: ["cdr"], coreldraw: ["cdr"], visio: ["vsdx", "vsd"], publisher: ["pub"],
+  keynote: ["key"], wordperfect: ["wpd"],
 };
 const FILLER = new Set(["sang", "to", "thanh", "qua", "chuyen", "doi", "file", "convert", "into", "->", "→"]);
 
@@ -102,9 +108,12 @@ export function formatParam(op: Operation): string | null {
 const few = (list: string[], n: number) =>
   list.slice(0, n).join(", ").toUpperCase() + (list.length > n ? ` +${list.length - n}` : "");
 
+/** False for tools that work on a file and give back the same kind. */
+export const changesType = (op: Operation) => op.inputs.length === 0 || !op.outputs.every((f) => op.inputs.includes(f));
+
 /** "DOCX, DOC +12 → PDF", or only what goes in when the same comes out. Empty = any file. */
 export function fileTypes(op: Operation): string {
-  if (op.inputs.length === 0 || op.outputs.every((f) => op.inputs.includes(f))) return few(op.inputs, 4);
+  if (op.inputs.length === 0 || !changesType(op)) return few(op.inputs, 4);
   return `${few(op.inputs, 2)} → ${few(op.outputs, 3)}`;
 }
 
@@ -140,6 +149,45 @@ export function targetFrom(op: Operation, query: string | string[]): string | nu
     if (hit) return hit;
   }
   return null;
+}
+
+// The formats people ask for most come first; the rest follow in the order of the tools.
+const COMMON = ["pdf", "docx", "xlsx", "pptx", "jpg", "png", "webp", "svg", "mp4", "mp3", "gif", "txt", "csv", "epub"];
+
+/** What a file of this kind can become, each format with the tool that fits best: the one made for just that. */
+export function targetsOf(ops: Operation[], from: string): Map<string, Operation> {
+  const able = byGroup(ops.filter((op) => op.inputs.includes(from))).flatMap(([, list]) => list);
+  able.sort((a, b) => a.outputs.length - b.outputs.length);
+  const found = new Map<string, Operation>();
+  for (const op of able) {
+    const key = formatParam(op);
+    // Without a choice of format, a tool with several outputs only gives back what it got.
+    const made = key ? choicesFor(op.params_schema.properties![key], [from]).map(String) : op.outputs.length === 1 ? op.outputs : [];
+    for (const to of made) {
+      if (to !== from && op.outputs.includes(to) && !found.has(to)) found.set(to, op);
+    }
+  }
+  const rank = (f: string) => (COMMON.includes(f) ? COMMON.indexOf(f) : COMMON.length);
+  return new Map([...found].sort((a, b) => rank(a[0]) - rank(b[0])));
+}
+
+/** What all of these files can become together, with one tool for all of them. */
+export function sharedTargets(ops: Operation[], extensions: string[]): Map<string, Operation> {
+  const [first, ...rest] = extensions.map((e) => targetsOf(ops, e));
+  if (!first) return new Map();
+  return new Map([...first].filter(([to, op]) => rest.every((m) => m.get(to)?.id === op.id)));
+}
+
+/** Every format that can go in, by the first group that takes it. */
+export function sources(ops: Operation[]): [string, string[]][] {
+  const seen = new Set<string>();
+  return byGroup(ops)
+    .map(([group, list]): [string, string[]] => {
+      const fresh = [...new Set(list.flatMap((op) => op.inputs))].filter((f) => !seen.has(f) && targetsOf(ops, f).size > 0);
+      fresh.forEach((f) => seen.add(f));
+      return [group, fresh.sort()];
+    })
+    .filter(([, formats]) => formats.length > 0);
 }
 
 /** What the board shows on the right: the format of the result. */

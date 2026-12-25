@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -18,6 +20,21 @@ def load_owned_file(storage: LocalStorage, file_id: str, owner: str) -> dict[str
     if info.get("owner") != owner:
         raise NotFoundError("File not found.")
     return info
+
+
+def cached_png(cache: Path, make: Callable[[], bytes]) -> Response:
+    """A picture made once and kept next to its file until the TTL removes both."""
+    if not cache.is_file():
+        png = make()
+        cache.parent.mkdir(exist_ok=True)
+        tmp = cache.with_suffix(".tmp")
+        tmp.write_bytes(png)
+        tmp.replace(cache)
+    return Response(
+        cache.read_bytes(),
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
 
 
 @router.get("/{file_id}")
@@ -53,17 +70,9 @@ def page_thumbnail(
     if not 1 <= page <= (info.get("pages") or 0):
         raise NotFoundError("Page not found.")
     fdir = storage.file_dir(file_id)
-    cache = fdir / "thumbs" / f"{page}_{w}.png"
-    if not cache.is_file():
-        png = preview.render("pdf", fdir / info["stored_name"], w, page - 1)
-        cache.parent.mkdir(exist_ok=True)
-        tmp = cache.with_suffix(".tmp")
-        tmp.write_bytes(png)
-        tmp.replace(cache)
-    return Response(
-        cache.read_bytes(),
-        media_type="image/png",
-        headers={"Cache-Control": "private, max-age=3600"},
+    return cached_png(
+        fdir / "thumbs" / f"{page}_{w}.png",
+        lambda: preview.render("pdf", fdir / info["stored_name"], w, page - 1),
     )
 
 
@@ -71,6 +80,13 @@ PREVIEW_IMAGE_EXTS = {
     "jpg", "png", "webp", "avif", "heic", "tiff", "bmp", "gif", "ico", "icns", "jp2", "tga",
     "ppm", "pgm", "pbm", "pnm", "pcx", "qoi", "psd", "dds",
 }  # fmt: skip
+
+
+def preview_kind(extension: str) -> str | None:
+    """How `preview.render` can draw such a file, or None when it cannot."""
+    if extension in ("pdf", "svg"):
+        return extension
+    return "image" if extension in PREVIEW_IMAGE_EXTS else None
 
 
 @router.get("/{file_id}/preview")
@@ -82,27 +98,13 @@ def file_preview(
 ) -> Response:
     """Small PNG preview: page 1 for PDFs, the picture itself for images (cached until TTL)."""
     info = load_owned_file(storage, file_id, owner)
-    ext = info["extension"]
+    kind = preview_kind(info["extension"])
+    if kind is None:
+        raise ConflictError("No preview available for this file type.")
+    if kind == "pdf" and (info.get("encrypted") or not info.get("pages")):
+        raise ConflictError("No preview available.")
     fdir = storage.file_dir(file_id)
-    cache = fdir / "thumbs" / f"preview_{w}.png"
-    if not cache.is_file():
-        source = fdir / info["stored_name"]
-        if ext == "pdf":
-            if info.get("encrypted") or not info.get("pages"):
-                raise ConflictError("No preview available.")
-            png = preview.render("pdf", source, w, 0)
-        elif ext == "svg":
-            png = preview.render("svg", source, w)
-        elif ext in PREVIEW_IMAGE_EXTS:
-            png = preview.render("image", source, w)
-        else:
-            raise ConflictError("No preview available for this file type.")
-        cache.parent.mkdir(exist_ok=True)
-        tmp = cache.with_suffix(".tmp")
-        tmp.write_bytes(png)
-        tmp.replace(cache)
-    return Response(
-        cache.read_bytes(),
-        media_type="image/png",
-        headers={"Cache-Control": "private, max-age=3600"},
+    return cached_png(
+        fdir / "thumbs" / f"preview_{w}.png",
+        lambda: preview.render(kind, fdir / info["stored_name"], w),
     )

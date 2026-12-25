@@ -34,27 +34,27 @@ export function History({ jobs, ops, onDelete }: { jobs: Job[]; ops: Operation[]
   return (
     <section aria-label={t("history")} data-testid="history" className="grid gap-3">
       <div>
-        <h2 className="font-display text-xl font-semibold tracking-tight">{t("history")}</h2>
-        <p className="text-sm text-muted">{t("historyWhy")}</p>
+        <h2 className="font-display text-2xl font-semibold tracking-tight">{t("history")}</h2>
+        <p className="mt-1 text-muted">{t("historyWhy")}</p>
       </div>
-      <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <ul className="border-t-2 border-ink">
         {alive.map((job) => {
           const op = ops.find((o) => o.id === job.operation_id);
           const [Icon, tone] = STATUS[job.status];
           const names = job.outputs.map((o) => o.split("/").pop() ?? o);
           return (
-            <li key={job.id} className="flex animate-rise flex-wrap items-center gap-3 border-line p-3 not-last:border-b">
-              <ToolIcon op={op ?? { id: job.operation_id, group: job.operation_id.split(".")[0] }} />
+            <li key={job.id} className="flex animate-rise flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-1.5 py-2.5">
+              <ToolIcon op={op ?? { id: job.operation_id, group: job.operation_id.split(".")[0] }} className="text-muted" />
               <div className="min-w-0 flex-1 basis-48">
-                <p className="truncate text-sm font-medium" title={names.join("\n")}>
+                <p className="truncate font-medium" title={names.join("\n")}>
                   {names[0] ?? (op ? toolTitle(op, lang) : job.operation_id)}
                   {names.length > 1 && <span className="font-normal text-muted"> +{names.length - 1}</span>}
                 </p>
-                <p className="truncate text-xs text-muted">
-                  {job.error ? say(lang, job.error) : op ? toolTitle(op, lang) : job.operation_id} · {t("deletedIn")} {minutesLeft(job.expires_at, now)} {t("minutes")}
+                <p className="truncate text-sm text-muted">
+                  {job.error ? say(lang, job.error) : op ? toolTitle(op, lang) : job.operation_id}, {t("deletedIn")} {minutesLeft(job.expires_at, now)} {t("minutes")}
                 </p>
               </div>
-              <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", tone)}>
+              <span className={cn("inline-flex items-center gap-1.5 text-sm font-medium", tone)}>
                 <Icon className="size-4" aria-hidden />
                 {t(`status_${job.status}`)}
                 {job.status === "succeeded" && job.fidelity && !job.fidelity.ok && (

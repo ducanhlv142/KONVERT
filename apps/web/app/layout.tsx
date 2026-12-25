@@ -13,10 +13,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F5F7FA" },
-    { media: "(prefers-color-scheme: dark)", color: "#080B12" },
-  ],
+  themeColor: "#080B12", // the head of the page is black in both themes
   width: "device-width",
   initialScale: 1,
 };
@@ -35,7 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <AuthProvider>{children}</AuthProvider>
         </I18nProvider>
         {/* KUVKO brand v1.0.0: github.com/ducanhlv142/kuvko-brand */}
-        <footer className="flex items-center justify-center gap-2 px-4 pt-6 pb-10 text-sm text-muted">
+        <footer className="wrap flex items-center gap-2 pt-4 pb-10 text-sm text-muted">
           <span>by KUVKO</span>
           {/* eslint-disable @next/next/no-img-element -- two small local SVGs, one per theme */}
           <img src="/brand/kuvko-symbol-small-color.svg" alt="KUVKO" className="h-5 w-auto dark:hidden" />

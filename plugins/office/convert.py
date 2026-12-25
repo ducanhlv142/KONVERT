@@ -127,6 +127,12 @@ class OfficeToPdf(BaseOperation):
             if found.pdf is None:
                 warnings += _apple_warnings(found)
                 expected, limit = found.text, 0.2  # notes of the speaker are not on the slides
+        elif expected is None and ext in ("docx", "xlsx", "pptx"):
+            # LibreOffice repairs damaged files on its own and does not say what it left out.
+            warnings.append(
+                "The text of this file could not be read, so the result was not compared with it. "
+                "The file may be damaged: check the result."
+            )
         if expected is not None:
             with mupdf.open_doc(pdf) as doc:
                 produced = " ".join(p.get_text() for p in doc)

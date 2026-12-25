@@ -1,16 +1,22 @@
 "use client";
 
+import { Play } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Conversion } from "@/components/conversion";
+import { Departures } from "@/components/departures";
+import { Facts } from "@/components/facts";
 import { FileDrop } from "@/components/file-drop";
 import { FileList, type Pending } from "@/components/file-list";
 import { Header } from "@/components/header";
 import { History } from "@/components/history";
 import { PageGrid } from "@/components/page-grid";
+import { Result } from "@/components/result";
 import { SchemaForm, defaultsFor, type Params } from "@/components/schema-form";
 import { SignIn } from "@/components/sign-in";
+import { Stage, boardState } from "@/components/stage";
+import { Targets } from "@/components/targets";
 import { ToolPicker } from "@/components/tool-picker";
+import { Button } from "@/components/ui/button";
 import {
   TERMINAL,
   applicableOperations,
@@ -29,7 +35,8 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { say } from "@/lib/messages";
 import { initialPages, type PageItem } from "@/lib/pages";
-import { formatParam, isShown, startFormat, targetFrom, toolTitle } from "@/lib/tools";
+import { formatParam, isShown, sharedTargets, startFormat, targetFrom, toolTitle } from "@/lib/tools";
+import { cn } from "@/lib/utils";
 
 const ORGANIZE = "pdf.organize";
 
@@ -103,6 +110,9 @@ export default function Home() {
     });
   }, [op, extensions]);
 
+  const targets = useMemo(() => sharedTargets(applicable, extensions), [applicable, extensions]);
+  const targetNames = useMemo(() => [...targets.keys()].slice(0, 12), [targets]);
+
   // The organiser starts from the untouched document whenever its file changes.
   const organizeFile = op?.id === ORGANIZE ? files[0] : undefined;
   useEffect(() => {
@@ -151,6 +161,7 @@ export default function Home() {
     if (!op) return;
     setError(null);
     unwatch.current?.();
+    window.scrollTo({ top: 0, behavior: "smooth" }); // to the board, which shows how far it is
     try {
       // Options that are not shown keep their defaults: nobody could see or correct them.
       const props = op.params_schema.properties ?? {};
@@ -179,6 +190,13 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  /** The pressed button is gone and the page is shorter: go on at the board, with the keyboard too. */
+  function settle(next: Operation | null, query?: string) {
+    choose(next, query);
+    window.scrollTo({ top: 0 });
+    document.getElementById("main")?.focus({ preventScroll: true });
+  }
+
   /** A tool chosen before any file: the way on is the drop zone at the top. */
   function chooseFirst(next: Operation, query: string) {
     choose(next, query);
@@ -186,18 +204,26 @@ export default function Home() {
   }
 
   const hasEncrypted = files.some((f) => f.encrypted);
+  const plain = op !== null && op.id !== ORGANIZE && Object.keys(op.params_schema.properties ?? {}).length === 0;
   const notes = [
+    ...(plain ? [t("noOptions")] : []),
     ...(op?.per_file && files.length > 1 ? [t("batchHint")] : []),
     ...(hasEncrypted && op && op.id !== "pdf.unlock" ? [t("encrypted")] : []),
   ];
 
+  const numbers = useMemo(() => {
+    const own = ops.filter((o) => o.group !== "debug");
+    return own.length ? `${own.length} ${t("toolCount")} ${new Set(own.flatMap((o) => o.inputs)).size} ${t("formatCount")}` : "";
+  }, [ops, t]);
+  const state = boardState(job);
+
   return (
     <>
       <Header onError={setError} />
-      <main className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-8 sm:py-10">
+      <main id="main" tabIndex={-1} className="outline-none">
         {problem && !me?.user && (
-          <p role="alert" className="animate-rise rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
-            {t(`login_${problem}`)}
+          <p role="alert" className="bg-warn-soft py-3 text-warn">
+            <span className="wrap block">{t(`login_${problem}`)}</span>
           </p>
         )}
 
@@ -205,60 +231,86 @@ export default function Home() {
           <SignIn />
         ) : !started ? (
           <>
-            <FileDrop
-              onFiles={onFiles}
-              busy={uploading}
-              wanted={picked && { title: toolTitle(picked, lang), formats: picked.inputs, clear: () => choose(null) }}
-            />
-            <History jobs={jobs} ops={ops} onDelete={removeJob} />
-            {ops.length > 0 && <ToolPicker ops={ops} selected={opId} onPick={chooseFirst} heading={t("allTools")} />}
+            <div data-theme="dark" className="bg-hall text-ink">
+              <div className="wrap grid grid-cols-[minmax(0,1fr)] items-center gap-x-14 gap-y-10 pt-8 pb-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-16">
+                <div className="grid gap-8">
+                  <div className="grid gap-4">
+                    <h1 className="font-display text-[clamp(2.125rem,4.6vw,3.5rem)] leading-[1.12] font-semibold tracking-tight text-balance">{t("headline")}</h1>
+                    <p className="max-w-lg text-lg text-pretty text-muted">{t("tagline")}</p>
+                  </div>
+                  <FileDrop
+                    onFiles={onFiles}
+                    busy={uploading}
+                    wanted={picked && { title: toolTitle(picked, lang), formats: picked.inputs, clear: () => choose(null) }}
+                  />
+                </div>
+                <Departures ops={ops} picked={picked} params={params} onRoute={(next, from, to) => choose(next, `${from} ${to}`)} />
+              </div>
+            </div>
+            <div className="wrap grid grid-cols-[minmax(0,1fr)] gap-14 py-12 lg:py-16">
+              <History jobs={jobs} ops={ops} onDelete={removeJob} />
+              {ops.length > 0 && <ToolPicker ops={ops} selected={opId} onPick={chooseFirst} heading={t("allTools")} about={numbers} />}
+              <Facts />
+            </div>
           </>
         ) : (
           <>
-            <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              <div className="grid gap-4 lg:sticky lg:top-24">
-                <FileList files={files} pending={pending} showOrder={!op?.per_file} locked={running} onChange={(next) => changeFiles(() => next)} onRemove={removeFiles} onStop={stopUpload} />
-                <FileDrop small onFiles={onFiles} busy={uploading || running} />
-              </div>
+            <Stage files={files} op={op} params={params} targets={targetNames} job={job} onChangeTool={() => settle(null)} onCancel={() => job && removeJob(job.id)} />
+            <div className="wrap grid grid-cols-[minmax(0,1fr)] gap-14 py-8 lg:py-12">
+              <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+                <div className="grid gap-3 lg:sticky lg:top-24">
+                  <FileList files={files} pending={pending} showOrder={!op?.per_file} locked={running} onChange={(next) => changeFiles(() => next)} onRemove={removeFiles} onStop={stopUpload} />
+                  <FileDrop small onFiles={onFiles} busy={uploading || running} />
+                </div>
 
-              <div className="grid min-w-0 gap-4">
-                {op ? (
-                  <Conversion
-                    key={op.id}
-                    op={op}
-                    files={files}
-                    params={params}
-                    job={job}
-                    notes={notes}
-                    blocked={running || uploading}
-                    onChangeTool={() => choose(null)}
-                    onRun={run}
-                    onBack={() => setJob(null)}
-                    onRemove={() => job && removeJob(job.id)}
-                    onStartOver={startOver}
-                  >
-                    {organizeFile?.pages && !organizeFile.encrypted ? (
-                      <PageGrid fileId={organizeFile.file_id} pageCount={organizeFile.pages} value={pages} onChange={setPages} />
-                    ) : (
-                      op.id !== ORGANIZE && <SchemaForm schema={op.params_schema} value={params} onChange={setParams} extensions={extensions} />
-                    )}
-                  </Conversion>
-                ) : files.length === 0 ? null : applicable.length > 0 ? (
-                  <>
-                    {picked && !uploading && <p className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">{t("wrongTool")}</p>}
-                    <ToolPicker ops={applicable} selected={opId} onPick={choose} heading={t("suited")} />
-                  </>
-                ) : (
-                  ops.length > 0 && <p className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">{t("noApplicable")}</p>
-                )}
+                {/* On phones a result comes before the files it was made from. */}
+                <div className={cn("min-w-0", job && state !== "running" && "max-lg:order-first")}>
+                  {op && job && state !== "running" ? (
+                    <Result key={job.id} job={job} files={files} onBack={() => setJob(null)} onRemove={() => removeJob(job.id)} onStartOver={startOver} />
+                  ) : op ? (
+                    <form
+                      key={op.id}
+                      // While it runs the choices stay in sight, but nothing can be changed.
+                      inert={running}
+                      className="grid animate-rise gap-7 transition-opacity duration-300 inert:opacity-45"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        run();
+                      }}
+                    >
+                      {organizeFile?.pages && !organizeFile.encrypted ? (
+                        <PageGrid fileId={organizeFile.file_id} pageCount={organizeFile.pages} value={pages} onChange={setPages} />
+                      ) : (
+                        op.id !== ORGANIZE && <SchemaForm schema={op.params_schema} value={params} onChange={setParams} extensions={extensions} />
+                      )}
+                      {notes.map((note) => (
+                        <p key={note} className="text-muted">
+                          {note}
+                        </p>
+                      ))}
+                      <Button type="submit" size="lg" disabled={running || uploading} className="w-full sm:w-auto sm:justify-self-start sm:px-12">
+                        <Play className="size-4.5" aria-hidden />
+                        {t("run")}
+                      </Button>
+                    </form>
+                  ) : files.length === 0 ? null : applicable.length > 0 ? (
+                    <div className="grid animate-rise gap-10">
+                      {picked && !uploading && <p className="rounded-lg bg-warn-soft px-4 py-3 text-warn">{t("wrongTool")}</p>}
+                      {targets.size > 0 && <Targets targets={targets} onPick={settle} />}
+                      <ToolPicker small ops={applicable} selected={opId} onPick={settle} heading={t(targets.size > 0 ? "orTool" : "allTools")} />
+                    </div>
+                  ) : (
+                    ops.length > 0 && <p className="rounded-lg bg-warn-soft px-4 py-3 text-warn">{t("noApplicable")}</p>
+                  )}
+                </div>
               </div>
+              <History jobs={jobs.filter((j) => j.id !== job?.id)} ops={ops} onDelete={removeJob} />
             </div>
-            <History jobs={jobs.filter((j) => j.id !== job?.id)} ops={ops} onDelete={removeJob} />
           </>
         )}
 
         {error && (
-          <p role="alert" className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-xl animate-rise items-start justify-between gap-3 rounded-xl border border-bad/30 bg-bad-soft px-4 py-3 text-sm text-bad shadow-(--shadow)">
+          <p role="alert" className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-xl animate-rise items-start justify-between gap-3 rounded-lg border border-bad/30 bg-bad-soft px-4 py-3 text-bad shadow-xl">
             <span className="[overflow-wrap:anywhere]">{say(lang, error)}</span>
             <button type="button" className="shrink-0 cursor-pointer font-semibold underline underline-offset-2" onClick={() => setError(null)}>
               {t("close")}

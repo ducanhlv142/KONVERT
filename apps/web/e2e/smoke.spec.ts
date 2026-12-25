@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -10,6 +10,10 @@ async function download(page: Page): Promise<Buffer> {
   for await (const c of await dl.createReadStream()) chunks.push(c as Buffer);
   return Buffer.concat(chunks);
 }
+
+/** The picture has really arrived. Each one is drawn by a process of its own, which takes seconds on a busy machine. */
+const loaded = (img: Locator) =>
+  expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 15_000 }).toBeGreaterThan(0);
 
 /** Google cannot be used in a test, so only the server's answer about the account is replaced. */
 const account = (page: Page, me: object) =>
@@ -53,8 +57,7 @@ test("organize pages: reorder + delete, result has the right page count", async 
 
   const grid = page.getByTestId("page-grid");
   await expect(grid.locator("img")).toHaveCount(3);
-  await expect(grid.locator("img").first()).toHaveJSProperty("complete", true); // thumbnail really loaded
-  await expect.poll(() => grid.locator("img").first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await loaded(grid.locator("img").first());
 
   await page.getByLabel("Move right").first().click(); // 2,1,3
   await page.getByLabel("Delete page").nth(2).click(); // 2,1
@@ -110,7 +113,7 @@ test("batch: convert several images to WebP and download a ZIP", async ({ page }
     { name: "ảnh hai.png", mimeType: "image/png", buffer: PNG },
   ]);
   await expect(page.getByTestId("file-row")).toHaveCount(2);
-  await expect.poll(() => page.getByTestId("file-row").first().locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await loaded(page.getByTestId("file-row").first().locator("img"));
   await pick(page, "image.convert");
   await page.locator("label").filter({ hasText: /^WEBP$/ }).click();
   await expect(page.getByRole("radio", { name: "WEBP" })).toBeChecked();
@@ -190,6 +193,49 @@ test("find a tool first, give the file later, see it in the recent results", asy
   await expect(recent).toContainText("ảnh.jpg");
   await recent.getByRole("button", { name: "Delete now" }).click();
   await expect(page.getByText("ảnh.jpg")).toHaveCount(0);
+});
+
+test("choose the way on the board, then look at the result", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("route-heic-jpg")).toBeEnabled();
+  await page.getByLabel("From", { exact: true }).selectOption("png");
+  await page.getByLabel("To", { exact: true }).selectOption("webp");
+  await expect(page.getByTestId("wanted")).toContainText("Convert image format");
+  await page.getByTestId("file-input").setInputFiles({ name: "ảnh.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("radio", { name: "WEBP" })).toBeChecked();
+  await run(page);
+  await done(page);
+  await expect(page.getByTestId("look")).toHaveAttribute("data-look", "picture", { timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Another file" }).click();
+  await page.getByTestId("route-vcf-xlsx").click();
+  const card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Nguyễn Văn Ấn\r\nTEL:0901234567\r\nEND:VCARD\r\n";
+  await page.getByTestId("file-input").setInputFiles({ name: "ds.vcf", mimeType: "text/vcard", buffer: Buffer.from(card) });
+  await expect(page.getByRole("radio", { name: "XLSX" })).toBeChecked();
+  await page.locator("label").filter({ hasText: /^CSV$/ }).click();
+  await run(page);
+  await done(page);
+  await expect(page.getByTestId("look")).toContainText("Nguyễn Văn Ấn");
+});
+
+test("press a format to turn the file into it; on a phone everything fits", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^PDF \d+$/ })).toBeVisible(); // folded groups
+  await expect(page.getByTestId("tool-pdf.merge")).toBeHidden();
+  await page.getByRole("button", { name: /^PDF \d+$/ }).click();
+  await expect(page.getByTestId("tool-pdf.merge")).toBeVisible();
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  expect(await fits()).toBe(true);
+  await page.getByTestId("file-input").setInputFiles(fixture);
+  await page.getByTestId("to-png").click();
+  await expect(page.getByTestId("board")).toBeInViewport({ ratio: 1 }); // the page is back at its top
+  await expect(page.locator("#main")).toBeFocused();
+  expect(await fits()).toBe(true);
+  await run(page);
+  await done(page);
+  await expect(page.getByRole("link", { name: /^Download: sample-vi_p00\d\.png$/ })).toHaveCount(3);
+  expect(await fits()).toBe(true);
 });
 
 test("a job goes on after a reload and the list notices its end", async ({ page }) => {

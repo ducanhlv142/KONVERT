@@ -227,6 +227,8 @@ class ConvertCalendar(BaseOperation):
         if unusable:
             numbers = ", ".join(map(str, unusable[:10]))
             report.warnings.append(f"Rows without a usable date were left out: {numbers}.")
+        if reminders := found.left_out.pop("VALARM", 0):
+            report.warnings.append(f"{reminders} reminders were left out.")
         if found.left_out:
             report.warnings.append(f"Left out: {_names(found.left_out)}.")
         if found.unknown_zones:

@@ -9,7 +9,8 @@ KONVERT itself is yours to license. Several planned engines are copyleft or have
 | veraPDF | PDF/A validation | GPL-3.0 or MPL-2.0 (dual) | Separate process, worker image only, checksum-pinned installer. Needs Java (OpenJDK, GPL-2.0 with Classpath exception). |
 | pikepdf / qpdf | Merge, split, encrypt, lossless compress | MPL-2.0 / Apache-2.0 | In use since Phase 1. |
 | PyMuPDF | Thumbnails, watermark, page numbers, stamps, image→PDF, lossy compress | AGPL-3.0 | In use since Phase 1; replaceable through `core/adapters/mupdf.py`. |
-| LibreOffice (Writer, Calc, Impress) | Office → PDF / Office ↔ Office | MPL-2.0 (some bundled parts LGPL) | In use since Phase 2, run as a separate process in the worker image only. |
+| LibreOffice (Writer, Calc, Impress, Draw) | Office → PDF / Office ↔ Office, drawings, Apple and WordPerfect files | MPL-2.0 (some bundled parts LGPL) | In use since Phase 2, run as a separate process in the worker image only. Drawings and Apple files are read by libcdr, libvisio, libmspub, libpagemaker, libetonyek, libwpd and libwpg (MPL-2.0, some also LGPL). |
+| Sample files in `tests/samples` | Tests only | MPL-2.0 (LibreOffice) / Apache-2.0 (Apache Tika) | Not part of the images. The list is in `tests/samples/README.md`. |
 | pdf2docx | PDF → DOCX | GPL-3.0 | Used as a library. Fine for self-hosting; a hosted or redistributed product must comply with the GPL or swap this engine (it sits behind `plugins/pdf/export.py`). |
 | Pillow, pillow-heif (libheif, libde265, x265 in the wheels) | Image conversion, HEIC/AVIF | HPND / BSD-3 / LGPL-3.0; bundled x265 is GPL-2.0 | The HEIC encoder wheel contents decide the obligations: re-check when redistributing. |
 | OpenCV (headless), NumPy | Document straightening | Apache-2.0 / BSD | Wheels bundle LGPL FFmpeg parts not used by KONVERT. |

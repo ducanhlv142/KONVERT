@@ -88,7 +88,7 @@ def read_ics(text: str) -> Calendar:
         elif line.name == "END":
             if path and path[-1] == "VEVENT":
                 events.append(current)
-            elif path and path[-1] in ("VTODO", "VJOURNAL"):
+            elif path and path[-1] in ("VTODO", "VJOURNAL", "VALARM"):
                 found.left_out[path[-1]] += 1
             path = path[:-1]
         elif path[-1:] == ["VEVENT"]:

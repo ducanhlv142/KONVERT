@@ -119,6 +119,19 @@ def test_office_to_office_roundtrips(tmp_path: Path) -> None:
     assert "Kế hoạch kinh doanh" in _text(pdf)
 
 
+def test_a_damaged_file_that_libreoffice_repairs_is_reported(tmp_path: Path) -> None:
+    good, bad = make_xlsx(tmp_path / "good.xlsx"), tmp_path / "bad.xlsx"
+    with zipfile.ZipFile(good) as src, zipfile.ZipFile(bad, "w") as dst:
+        for info in src.infolist():
+            data = src.read(info)
+            dst.writestr(info, data[:-60] if info.filename == "xl/workbook.xml" else data)
+    try:
+        _, report = run("office.to_pdf", [bad], {}, tmp_path)
+    except (OperationFailed, ValidationFailed):
+        return  # refusing it is fine too
+    assert not report.ok and any("was not compared" in w for w in report.warnings), report
+
+
 def test_text_of_a_document_that_ends_with_a_table(tmp_path: Path) -> None:
     """LibreOffice repeated the last cell until the disk was full."""
     import docx

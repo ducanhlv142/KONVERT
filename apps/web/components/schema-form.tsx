@@ -20,7 +20,7 @@ export function defaultsFor(schema: JsonSchema): Params {
 }
 
 const input =
-  "h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none transition-shadow focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]";
+  "h-11 w-full rounded-md border border-line bg-surface px-3 text-base outline-none transition-shadow focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]";
 
 /** Renders a form from a Pydantic-generated JSON Schema (flat primitives and enums). */
 export function SchemaForm({
@@ -42,7 +42,7 @@ export function SchemaForm({
   const set = (key: string, v: unknown) => onChange({ ...value, [key]: v });
 
   return (
-    <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+    <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
       {props.map(([key, prop]) => (
         <Field key={key} name={key} prop={prop} value={value[key]} onChange={(v) => set(key, v)} />
       ))}
@@ -64,7 +64,7 @@ function Field({ name, prop, value, onChange }: FieldProps) {
   const hint = prop.description ? term(lang, prop.description) : "";
   const about = hint ? `${id}-hint` : undefined;
   const small = hint && (
-    <span id={about} className="text-xs text-pretty text-muted">
+    <span id={about} className="text-sm text-pretty text-muted">
       {hint}
     </span>
   );
@@ -72,7 +72,7 @@ function Field({ name, prop, value, onChange }: FieldProps) {
   if (prop.type === "boolean") {
     return (
       <div className="grid content-start gap-1 sm:self-end">
-        <label className="flex min-h-10 cursor-pointer items-center gap-3 text-sm">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium">
           <input
             type="checkbox"
             role="switch"
@@ -94,7 +94,7 @@ function Field({ name, prop, value, onChange }: FieldProps) {
 
   return (
     <div className="grid content-start gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="font-medium">
         {label}
       </label>
       {prop.enum ? (
@@ -140,8 +140,8 @@ function Field({ name, prop, value, onChange }: FieldProps) {
         </span>
       ) : prop.format === "color" ? (
         <span className="flex items-center gap-3">
-          <input id={id} aria-describedby={about} className="h-10 w-16 cursor-pointer rounded-lg border border-line bg-surface p-1" type="color" value={String(value ?? "#000000")} onChange={(e) => onChange(e.target.value)} />
-          <span className="font-board text-sm text-muted">{String(value ?? "")}</span>
+          <input id={id} aria-describedby={about} className="h-11 w-16 cursor-pointer rounded-md border border-line bg-surface p-1" type="color" value={String(value ?? "#000000")} onChange={(e) => onChange(e.target.value)} />
+          <span className="font-mono text-sm text-muted">{String(value ?? "")}</span>
         </span>
       ) : (
         <input
@@ -167,15 +167,15 @@ function Choices({ name, prop, value, onChange, label, hint, about }: FieldProps
   const isFormat = FORMAT_PARAMS.has(name);
   return (
     <fieldset className={cn("grid content-start gap-1.5", isFormat && "sm:col-span-2")} aria-describedby={about}>
-      <legend className="mb-1.5 text-sm font-medium">{label}</legend>
+      <legend className="mb-2 font-medium">{label}</legend>
       <div className="flex flex-wrap gap-1.5">
         {prop.enum!.map((o) => (
           <label
             key={String(o)}
             className={cn(
-              "relative cursor-pointer rounded-lg border border-line bg-surface px-3 py-2 text-sm transition-[background-color,border-color,color,transform] select-none hover:border-accent active:scale-95",
+              "relative cursor-pointer rounded-md border border-line bg-surface px-4 py-2.5 leading-5 transition-[background-color,border-color,color,transform] select-none hover:border-accent-ink active:scale-95",
               "has-checked:border-accent has-checked:bg-accent has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--accent-ink)",
-              isFormat && "min-w-14 text-center font-board text-[13px] font-semibold tracking-wide",
+              isFormat && "min-w-16 text-center font-semibold tracking-wide",
             )}
           >
             <input type="radio" name={id} className="sr-only" value={String(o)} checked={value === o} onChange={() => onChange(o)} />

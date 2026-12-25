@@ -3,21 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import zipfile
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from kombu.exceptions import OperationalError
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from apps.api.routes.files import load_owned_file
+from apps.api.routes.files import cached_png, load_owned_file, preview_kind
 from apps.api.security import get_owner
+from core.adapters import preview
 from core.config import get_settings
 from core.db import (
     ACTIVE_STATES,
@@ -188,11 +191,7 @@ def download(
     storage: LocalStorage = Depends(get_storage),
 ) -> FileResponse:
     """One output (by `name`), or the only output, or a ZIP of everything when there are several."""
-    with session_scope() as db:
-        job = _get_owned(db, job_id, owner)
-        status, outputs = job.status, list(job.outputs)
-    if status != "succeeded" or not outputs:
-        raise ConflictError("The result is not available.")
+    outputs = _outputs(job_id, owner)
     jdir = storage.job_dir(job_id)
     if name is None and len(outputs) > 1:
         archive = jdir / "konvert-results.zip"
@@ -202,16 +201,86 @@ def download(
                     zf.write(jdir / out, arcname=out)
         return _attachment(archive, "konvert-results.zip")
     chosen = name or outputs[0]
-    if chosen not in outputs:
+    return _attachment(_output(storage, job_id, outputs, chosen), chosen)
+
+
+def _outputs(job_id: str, owner: str) -> list[str]:
+    with session_scope() as db:
+        job = _get_owned(db, job_id, owner)
+        status, outputs = job.status, list(job.outputs)
+    if status != "succeeded" or not outputs:
+        raise ConflictError("The result is not available.")
+    return outputs
+
+
+def _output(storage: LocalStorage, job_id: str, outputs: list[str], name: str) -> Path:
+    if name not in outputs:
         raise NotFoundError("File not found.")
-    path = jdir / chosen
+    path = storage.job_dir(job_id) / name
     if not path.is_file():
         raise NotFoundError("The result has expired.")
-    return _attachment(path, chosen)
+    return path
 
 
-def _attachment(path: Any, filename: str) -> FileResponse:
+def _attachment(path: Path, filename: str) -> FileResponse:
     return FileResponse(path, filename=filename, media_type="application/octet-stream")
+
+
+@router.get("/{job_id}/outputs")
+def list_outputs(
+    job_id: str, owner: str = Depends(get_owner), storage: LocalStorage = Depends(get_storage)
+) -> list[dict[str, Any]]:
+    """Names and sizes of the results."""
+    outputs = _outputs(job_id, owner)
+    return [
+        {"name": n, "size": _output(storage, job_id, outputs, n).stat().st_size} for n in outputs
+    ]
+
+
+# Shown as plain text, whatever is in them; a page or script in a result never runs.
+_TEXT_EXTS = {
+    "txt", "md", "markdown", "csv", "tsv", "json", "jsonl", "yaml", "xml", "toml", "html", "htm",
+    "tex", "typ", "rst", "org", "adoc", "wiki", "ipynb", "srt", "vtt", "ass", "vcf", "ics",
+}  # fmt: skip
+_TEXT_BYTES = 6_000
+# What browsers can play themselves.
+_MEDIA_TYPES = {
+    "mp4": "video/mp4", "m4v": "video/mp4", "webm": "video/webm", "mov": "video/quicktime",
+    "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "ogg": "audio/ogg",
+    "oga": "audio/ogg", "opus": "audio/ogg", "flac": "audio/flac", "aac": "audio/aac",
+}  # fmt: skip
+
+
+@router.get("/{job_id}/preview")
+def preview_output(
+    job_id: str,
+    name: str,
+    w: int = Query(800, ge=40, le=1600),
+    owner: str = Depends(get_owner),
+    storage: LocalStorage = Depends(get_storage),
+) -> Response:
+    """A look at one result: a picture of it, the start of a text, or the sound or film itself."""
+    path = _output(storage, job_id, _outputs(job_id, owner), name)
+    extension = path.suffix.lower().lstrip(".")
+    if media := _MEDIA_TYPES.get(extension):
+        return FileResponse(path, media_type=media, content_disposition_type="inline")
+    if extension in _TEXT_EXTS:
+        with path.open("rb") as file:
+            start = file.read(_TEXT_BYTES)
+        return Response(
+            start.decode("utf-8", "ignore").lstrip("\ufeff"),
+            media_type="text/plain; charset=utf-8",
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
+    kind = preview_kind(extension)
+    if kind is None:
+        raise ConflictError("No preview available for this file type.")
+    # Results may lie in folders and have any name, so the cache does not use it.
+    key = hashlib.sha256(name.encode()).hexdigest()[:24]
+    return cached_png(
+        storage.job_dir(job_id) / ".previews" / f"{key}_{w}.png",
+        lambda: preview.render(kind, path, w),
+    )
 
 
 @router.delete("/{job_id}", status_code=204)

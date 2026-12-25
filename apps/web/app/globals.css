@@ -10,41 +10,39 @@
 
   --page: var(--kuvko-white);
   --surface: #ffffff;
-  --raised: #eef1f7;
+  --raised: #e9edf4;
   --ink: var(--kuvko-black);
-  --muted: #55607a;
-  --line: #d9dfea;
+  --muted: #535d73;
+  --line: #d5dbe6;
   --accent: var(--kuvko-violet);
-  --accent-ink: #5638e8;
-  --accent-soft: #ebe7ff;
+  --accent-ink: #5434e6;
+  --accent-soft: #e9e4ff;
   --ok: #117a45;
-  --warn: #8f5200;
-  --warn-soft: #fff3dc;
+  --warn: #8a4f00;
+  --warn-soft: #fff1d6;
   --bad: #c0262c;
-  --bad-soft: #ffeaea;
-  --shadow: 0 1px 2px rgb(8 11 18 / 0.05), 0 10px 30px -16px rgb(8 11 18 / 0.25);
+  --bad-soft: #ffe9e9;
 }
 
+/* Also used on a part of the page: the hall with the board is black in both themes. */
 [data-theme="dark"] {
   color-scheme: dark;
-  --page: var(--kuvko-black);
-  --surface: #10141f;
-  --raised: #1a2030;
+  --page: #0e121b;
+  --surface: #151b28;
+  --raised: #1f2738;
   --ink: var(--kuvko-white);
-  --muted: #9aa5bd;
-  --line: #262e42;
-  --accent-ink: #ab9bff;
-  --accent-soft: #201b45;
-  --ok: #4fcb8d;
+  --muted: #a0aac0;
+  --line: #2a3347;
+  --accent-ink: #ad9eff;
+  --accent-soft: #28205a;
+  --ok: #58d397;
   --warn: #f3b651;
-  --warn-soft: #2c210c;
-  --bad: #ff8a8d;
-  --bad-soft: #32151a;
-  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 16px 40px -20px rgb(0 0 0 / 0.8);
+  --warn-soft: #30240d;
+  --bad: #ff8f92;
+  --bad-soft: #36171b;
 }
 
 @theme inline {
-  --color-kuvko-white: var(--kuvko-white);
   --color-page: var(--page);
   --color-surface: var(--surface);
   --color-raised: var(--raised);
@@ -59,52 +57,67 @@
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
+  --color-hall: var(--kuvko-black);
+  --color-good: #17804c;
+  --color-wrong: #c0262c;
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
-  --font-board: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 
-  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-pop: pop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) both;
-  --animate-flap: flap 0.34s cubic-bezier(0.4, 0, 0.3, 1) both;
-  --animate-travel: travel 1.3s linear infinite;
-  --animate-march: march 0.9s linear infinite;
-  --animate-ring: ring 0.9s ease-out both;
-  --animate-draw: draw 0.45s 0.1s ease-out both;
+  --animate-rise: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade 0.35s ease-out both;
+  --animate-pop: pop 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  --animate-travel: travel 1.6s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+  --animate-onward: onward 0.9s cubic-bezier(0.6, 0, 0.3, 1) infinite;
 }
 
-@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
-@keyframes pop { from { opacity: 0; transform: scale(0.85); } }
-/* One letter of the board falls into place, like on an airport display. */
-@keyframes flap {
-  from { transform: rotateX(90deg); filter: brightness(1.7); }
-  60% { transform: rotateX(-14deg); }
-}
-@keyframes travel { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-@keyframes march { to { stroke-dashoffset: -28; } }
-@keyframes ring { from { opacity: 0.7; transform: scale(0.4); } to { opacity: 0; transform: scale(2.2); } }
-@keyframes draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
-
-body {
-  @apply min-h-dvh bg-page font-sans text-ink antialiased;
-  /* A faint grid, like the paper under a drawing. It fades out below the first screen. */
-  background-image:
-    linear-gradient(to bottom, transparent, var(--page) 640px),
-    linear-gradient(var(--line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: 100% 100%, 44px 44px, 44px 44px;
-  background-position: 0 0, center -1px, center -1px;
-  background-repeat: no-repeat, repeat, repeat;
-}
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(0.6); } }
+@keyframes travel { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+@keyframes onward { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
 
 @layer base {
+  html { scroll-padding-top: 5rem; }
+  body { @apply min-h-dvh bg-page font-sans text-base text-ink antialiased; }
   :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 }
 ::selection { background: var(--accent); color: #fff; }
 
-.board-cell {
-  background: linear-gradient(#232b40 0 49%, #0a0e18 49% 51%, #1b2235 51%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(0 0 0 / 0.5);
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-[1240px] px-4 sm:px-6; }
+  .letter { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-miterlimit: 2.3; }
+
+  /* Behind pictures, so that transparent parts can be seen as such. */
+  .paper { background: conic-gradient(var(--raised) 25%, var(--surface) 0 50%, var(--raised) 0 75%, var(--surface) 0) 0 0 / 20px 20px; }
+
+  .tile { background: linear-gradient(#2a3349 50%, #1a2132 50%); transition: background-color 0.15s, transform 0.15s; }
+  .tile:hover { background: var(--accent); transform: translateY(-2px); }
+
+  /* The board. --places is the number of flaps in the row, the sign in the middle included. */
+  .board {
+    --gap: 3px;
+    --flap: min(var(--flap-max, 3.25rem), calc((100cqi - 1.75rem) / var(--places) - var(--gap)));
+    @apply flex items-center justify-center gap-2;
+    color: var(--kuvko-white);
+  }
+  .flap, .board-sign { width: var(--flap); height: calc(var(--flap) * 1.42); border-radius: calc(var(--flap) * 0.08); }
+  .board-sign { @apply grid place-items-center overflow-hidden bg-accent text-white transition-colors duration-300; }
+  .board-sign > svg { width: 52%; height: auto; }
+  .flap { position: relative; display: block; perspective: 260px; box-shadow: 0 1px 0 rgb(255 255 255 / 0.09), 0 6px 14px -8px #000; }
+  .flap-top, .flap-bottom { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; }
+  .flap-top { top: 0; border-radius: inherit; border-end-start-radius: 0; border-end-end-radius: 0; background: linear-gradient(#2a3349, #212940); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.13); }
+  .flap-bottom { bottom: 0; border-radius: inherit; border-start-start-radius: 0; border-start-end-radius: 0; background: linear-gradient(#161c2b, #1c2336); }
+  .flap-top > svg, .flap-bottom > svg { position: absolute; left: 0; width: 100%; height: 200%; }
+  .flap-bottom > svg { bottom: 0; }
+  /* The gap between the halves. */
+  .flap::after { content: ""; position: absolute; inset: calc(50% - 1px) 0 auto; height: 2px; background: #04060a; }
+  .flap-fall, .flap-land { backface-visibility: hidden; }
+  .flap-fall { transform-origin: 50% 100%; animation: fall 0.07s ease-in both; }
+  .flap-land { transform-origin: 50% 0; animation: land 0.09s 0.06s ease-out both; }
 }
+@keyframes fall { 99% { opacity: 1; } to { opacity: 0; transform: rotateX(-90deg); } }
+@keyframes land { from { transform: rotateX(90deg); } }
 
 /* The new theme spreads out from the button that was pressed. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }

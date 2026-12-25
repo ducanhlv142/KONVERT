@@ -60,7 +60,7 @@ An option that is not shown is not sent, so the operation uses its default.
 
 ## Web page
 
-A new operation needs no code in `apps/web`; only the page organiser, a note about locked PDFs and the nicer icons know operations by name. `/api/operations` tells it the title, group, accepted and produced file types and the options as JSON Schema; `components/schema-form.tsx` draws the options, `lib/tools.ts` does the search, the order of the groups and the formats on the board. A group it does not know still appears, after the others. Colours are the variables at the top of `app/globals.css`; a small script in `app/layout.tsx` sets the theme before the first paint.
+A new operation needs no code in `apps/web`; only the page organiser, a note about locked PDFs and the nicer icons know operations by name. `/api/operations` tells it the title, group, accepted and produced file types and the options as JSON Schema; `components/schema-form.tsx` draws the options, `lib/tools.ts` does the search, the order of the groups and the formats on the board. A group it does not know still appears, after the others. `components/board.tsx` is the split-flap display with the lettering of `lib/letters.ts`; `components/departures.tsx` (start page) and `components/stage.tsx` (above the work) use it. `lib/look.ts` knows which results can be shown; a test compares it with the server. Colours are the variables at the top of `app/globals.css`, and `data-theme="dark"` on any element makes that part black in both themes; a small script in `app/layout.tsx` sets the theme before the first paint.
 
 ## Batch (`per_file`)
 
@@ -118,7 +118,8 @@ A plugin needs no changes for this, but it can only read its inputs and write to
 1. `POST /api/uploads` → `PUT .../chunks/{n}` (any order, resumable) → `POST .../complete` (assembles, detects format).
 2. `POST /api/jobs` validates operation, parameters, ownership and input type, stores the row, enqueues the task.
 3. The worker updates the row and publishes progress on Redis; `GET /api/jobs/{id}/events` relays it as SSE (snapshot first, then updates).
-4. `GET /api/jobs/{id}/download`, `DELETE /api/jobs/{id}` (cancels and removes files at once).
+4. `GET /api/jobs/{id}/outputs` lists the results with their sizes; `GET /api/jobs/{id}/preview?name=` shows one: a PNG for pictures and PDFs (drawn by the same locked-in process as the previews of uploads), the start of a text as plain text, or the file itself for media that browsers play.
+5. `GET /api/jobs/{id}/download`, `DELETE /api/jobs/{id}` (cancels and removes files at once).
 5. Celery beat runs `cleanup_expired` every minute (TTL default 1 hour).
 
 ## PDF/A

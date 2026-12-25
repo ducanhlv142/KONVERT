@@ -255,7 +255,7 @@ def test_a_calendar_becomes_a_table_in_vietnamese_time(tmp_path: Path) -> None:
     assert (tet["Bắt đầu"], tet["Kết thúc"], tet["Cả ngày"]) == ("2026-02-16", "2026-02-20", "có")
     assert (paris["Bắt đầu"], paris["Kết thúc"]) == ("2026-07-01 14:00", "2026-07-01 15:30")
     assert utc["Bắt đầu"] == "2026-01-02 03:00" and utc["Kết thúc"] == ""
-    assert report.warnings == ["Left out: VTODO (1)."]
+    assert report.warnings == ["1 reminders were left out.", "Left out: VTODO (1)."]
     (out,), _ = run(
         "contacts.calendar", [src], {"target": "csv", "zone": "Europe/Paris"}, tmp_path / "p"
     )

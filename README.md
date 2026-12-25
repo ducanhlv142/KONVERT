@@ -1,9 +1,9 @@
 # KONVERT
 
-One place to convert and edit files — PDF, Office, images, CAD, media, ebooks, Markdown and LaTeX, data, subtitles, fonts, archives — with optional AI.
+One place to convert and edit files — PDF, Office, images, drawings, CAD, media, ebooks, Markdown and LaTeX, data, contacts and calendars, subtitles, fonts, archives — with optional AI.
 Private by design: runs on your own machine or server, files are deleted automatically.
 
-Part of the KUVKO ecosystem. **Status: v0.14.1.** See `docs/LIMITATIONS.md`.
+Part of the KUVKO ecosystem. **Status: v0.15.0.** See `docs/LIMITATIONS.md`.
 
 ## Run
 
@@ -12,9 +12,9 @@ cp .env.example .env     # optional
 docker compose up --build
 ```
 
-Open http://localhost:3000, drop a PDF, pick an operation, run, download.
+Open http://localhost:3000, drop a file, press the format it should become, look at the result, download.
 
-**Office:** Word/Excel/PowerPoint/ODF/RTF → PDF, Office ↔ Office, PDF → DOCX/TXT/HTML.
+**Office:** Word/Excel/PowerPoint/ODF/RTF → PDF, Office ↔ Office, PDF → DOCX/TXT/HTML; reads Pages, Numbers, Keynote and WordPerfect.
 **Images:** convert (HEIC, AVIF, WebP, TIFF, SVG, PSD, ICO, JPEG 2000…), rotate, flip, crop, resize, adjust, compress, remove EXIF/GPS, straighten document photos, batch with ZIP download.
 
 **OCR (Vietnamese + English):** scanned PDF → searchable PDF (the scan itself is kept untouched), photos/scans → searchable PDF, PDF/image → TXT, with a confidence report per page.
@@ -28,6 +28,10 @@ Open http://localhost:3000, drop a PDF, pick an operation, run, download.
 **Data:** Excel, CSV, TSV, JSON, JSON Lines, YAML, TOML, XML → each other, Markdown and HTML tables.
 
 **Subtitles, fonts, archives:** SRT/VTT/ASS with time shift · TTF/OTF/WOFF/WOFF2 · ZIP, 7z, RAR, TAR, CAB, ISO → ZIP or TAR.
+
+**Contacts and calendars:** VCF ↔ Excel, CSV · ICS ↔ Excel, CSV.
+
+**Drawings:** CorelDRAW, Visio, Publisher, PageMaker, OpenDocument, EMF/WMF, XPS, SVG → PDF, SVG, PNG, JPG, WebP, TIFF.
 
 **CAD:** DWG/DXF → PDF, PNG, SVG at a fixed scale, DWG → DXF, old Vietnamese fonts (TCVN3, VNI) read as Unicode.
 

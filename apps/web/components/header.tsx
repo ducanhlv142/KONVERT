@@ -4,6 +4,7 @@ import { LogOut, Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { Lettering } from "@/components/board";
 import { GoogleButton } from "@/components/google-button";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
@@ -60,12 +61,15 @@ export function Header({ onError }: { onError: (message: string) => void }) {
   const { t, lang, setLang } = useI18n();
   const { me, mustSignIn, signOut } = useAuth();
   return (
-    <header className="sticky top-0 z-20 border-b border-line/70 bg-page/80 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-        <Link href="/" className="flex items-center gap-2.5 rounded-lg font-display text-lg font-semibold tracking-tight">
+    <header data-theme="dark" className="sticky top-0 z-20 border-b border-line/60 bg-hall text-ink">
+      <a href="#main" className="sr-only rounded-md bg-accent text-sm font-medium text-white focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-10 focus:px-4 focus:py-2">
+        {t("skip")}
+      </a>
+      <div className="wrap flex h-16 items-center justify-between gap-3">
+        <Link href="/" aria-label="KONVERT" className="flex items-center gap-3 rounded-md">
           {/* eslint-disable-next-line @next/next/no-img-element -- a small local SVG */}
           <img src="/icon.svg" alt="" width={32} height={32} className="size-8" />
-          KONVERT
+          <Lettering text="KONVERT" className="h-[15px]" />
         </Link>
         <div className="flex items-center gap-1">
           <ThemeButton />
